@@ -11,6 +11,7 @@ import {
 } from "@/lib/company-directory";
 import { siteUrl } from "@/lib/site";
 import { isCompaniesHouseApiConfigured } from "@/server/companies-house/api";
+import { isDirectoryDbAvailable } from "@/server/companies-house/directory-db";
 import { listCompaniesForHub } from "@/server/companies-house/similar-companies";
 
 export const revalidate = 86_400;
@@ -50,9 +51,14 @@ export default async function LocationHubPage({
 }) {
   const { location: raw } = await params;
   const place = locationFromSlug(raw);
-  if (!place || !isCompaniesHouseApiConfigured()) notFound();
+  if (
+    !place ||
+    (!isCompaniesHouseApiConfigured() && !isDirectoryDbAvailable())
+  ) {
+    notFound();
+  }
 
-  const companies = await listCompaniesForHub({ location: place, size: 48 });
+  const companies = await listCompaniesForHub({ location: place, size: 24 });
 
   return (
     <div className="min-h-screen company-profile">

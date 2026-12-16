@@ -1,9 +1,5 @@
-import { safeErr } from "@/lib/redact";
 import Link from "next/link";
-import {
-  listClients,
-  refreshStaleClientsCompaniesHouse,
-} from "@/server/actions/clients";
+import { listClients } from "@/server/actions/clients";
 import { ClientsList, type ClientListItem } from "@/components/clients-list";
 import {
   PayrollClientsList,
@@ -128,14 +124,8 @@ export default async function ClientsPage({ searchParams }: Props) {
   const meta = DESK_META[desk];
   const showChRefreshButton = canRefreshCompaniesHouse(session);
 
-  // Page load: only refresh *stale* CH snapshots (not force) — see refreshStaleClientsCompaniesHouse.
-  if (desk === "all" || desk === "ct600") {
-    try {
-      await refreshStaleClientsCompaniesHouse({ force: false, limit: 15 });
-    } catch (err) {
-      console.warn("[clients] CH refresh skipped", safeErr(err));
-    }
-  }
+  // Do not call Companies House on list load — that blocked every navigation.
+  // Use the Refresh Companies House button when a live pull is needed.
 
   const clients = await listClients();
   const peers = clients.map((c) => ({ id: c.id, name: c.name }));
@@ -274,101 +264,57 @@ export default async function ClientsPage({ searchParams }: Props) {
 
   let payrollItems: PayrollClientListItem[] | null = null;
   if (desk === "payroll") {
-    const { listPayrollClientSummaries } = await import(
-      "@/server/actions/payroll"
-    );
-    const summaries = await listPayrollClientSummaries(
-      filtered.map((c) => c.id),
-    ).catch(
-      () =>
-        ({} as Record<
-          string,
-          ReturnType<typeof derivePayrollClientSummary> & {
-            employeeCount: number;
-          }
-        >),
-    );
-    payrollItems = filtered.map((c) => {
-      const summary = summaries[c.id];
+    payrollItems = filtered.map((c) => ({
+      id: c.id,
+      slug: clientSlugFor({ id: c.id, name: c.name }, peers),
+      name: c.name,
+      type: c.type,
+      accountsOfficeRef: c.accountsOfficeRef,
+      payeRef: c.payeRef,
+      employeeCount: 0,
+      payroll: derivePayrollClientSummary([], []),
+    }));
+  }
+
+  let vatItems: VatClientListItem[] | null = null;
+  if (desk === "vat") {
+    vatItems = filtered.map((c) => {
+      const profile = c.deskProfile;
       return {
         id: c.id,
         slug: clientSlugFor({ id: c.id, name: c.name }, peers),
         name: c.name,
         type: c.type,
-        accountsOfficeRef: c.accountsOfficeRef,
-        payeRef: c.payeRef,
-        employeeCount: summary?.employeeCount ?? 0,
-        payroll: summary ?? derivePayrollClientSummary([], []),
+        vrn: c.vrn,
+        vat: deriveVatClientSummary({
+          returns: [],
+          workStage: normalizeWorkStage(profile?.workStage),
+          workLog: profile?.workLog ?? null,
+          portal: profile?.portal ?? null,
+        }),
       };
     });
   }
 
-  let vatItems: VatClientListItem[] | null = null;
-  if (desk === "vat") {
-    const { listVatReturns } = await import("@/server/actions/vat");
-    vatItems = await Promise.all(
-      filtered.map(async (c) => {
-        const returns = await listVatReturns(c.id).catch(() => []);
-        const profile = c.deskProfile;
-        return {
-          id: c.id,
-          slug: clientSlugFor({ id: c.id, name: c.name }, peers),
-          name: c.name,
-          type: c.type,
-          vrn: c.vrn,
-          vat: deriveVatClientSummary({
-            returns: returns.map((r) => ({
-              status: String(r.status ?? ""),
-              periodKey: String(r.periodKey ?? ""),
-              periodEnd:
-                "periodEnd" in r && typeof r.periodEnd === "string"
-                  ? r.periodEnd
-                  : null,
-              submittedAt:
-                "submittedAt" in r
-                  ? (r.submittedAt as string | Date | null)
-                  : null,
-            })),
-            workStage: normalizeWorkStage(profile?.workStage),
-            workLog: profile?.workLog ?? null,
-            portal: profile?.portal ?? null,
-          }),
-        };
-      }),
-    );
-  }
-
   let ctItems: CtClientListItem[] | null = null;
   if (desk === "ct600") {
-    const { listCt600Returns } = await import("@/server/actions/ct600");
-    ctItems = await Promise.all(
-      filtered.map(async (c) => {
-        const returns = await listCt600Returns(c.id).catch(() => []);
-        const ch =
-          ("companiesHouse" in c
-            ? (c.companiesHouse as ClientCompaniesHouseSnapshot | null)
-            : null) ?? null;
-        return {
-          id: c.id,
-          slug: clientSlugFor({ id: c.id, name: c.name }, peers),
-          name: c.name,
-          utr: c.utr,
-          ct: deriveCtClientSummary({
-            returns: returns.map((r) => ({
-              status: String(r.status ?? ""),
-              periodStart: String(r.periodStart ?? ""),
-              periodEnd: String(r.periodEnd ?? ""),
-              submittedAt:
-                "submittedAt" in r
-                  ? (r.submittedAt as string | Date | null)
-                  : null,
-            })),
-            workStage: normalizeWorkStage(c.deskProfile?.workStage),
-            companiesHouse: ch,
-          }),
-        };
-      }),
-    );
+    ctItems = filtered.map((c) => {
+      const ch =
+        ("companiesHouse" in c
+          ? (c.companiesHouse as ClientCompaniesHouseSnapshot | null)
+          : null) ?? null;
+      return {
+        id: c.id,
+        slug: clientSlugFor({ id: c.id, name: c.name }, peers),
+        name: c.name,
+        utr: c.utr,
+        ct: deriveCtClientSummary({
+          returns: [],
+          workStage: normalizeWorkStage(c.deskProfile?.workStage),
+          companiesHouse: ch,
+        }),
+      };
+    });
   }
 
   const saDesk =

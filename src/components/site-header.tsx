@@ -28,19 +28,23 @@ const NAV_LINKS = [
  */
 export function SiteHeader({
   dark = false,
-  overlay = false,
+  /** @deprecated Kept for call-site compatibility — header is always fixed. */
+  overlay: _overlay = false,
+  signedIn = null,
 }: {
-  /** Absolute header over dark hero (landing / CH hub) */
+  /** Dark colour scheme (rare). Header stays fixed either way. */
   dark?: boolean;
-  /** Absolute frosted header over a light hero */
+  /** @deprecated Ignored — public header is always fixed solid chrome. */
   overlay?: boolean;
+  /** Server session — keeps “Open desk” correct without a browser auth refresh. */
+  signedIn?: boolean | null;
 }) {
   const [servicesOpen, setServicesOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [headerOffset, setHeaderOffset] = useState(112);
   const servicesRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
-  const pinChrome = !dark && !overlay;
+  void _overlay;
 
   useEffect(() => {
     function onDocClick(e: MouseEvent) {
@@ -73,7 +77,6 @@ export function SiteHeader({
 
   // Keep fixed chrome height in sync so page content never slides under the bar.
   useEffect(() => {
-    if (!pinChrome) return;
     const el = headerRef.current;
     if (!el) return;
     const sync = () => setHeaderOffset(Math.ceil(el.getBoundingClientRect().height));
@@ -81,29 +84,14 @@ export function SiteHeader({
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [pinChrome, mobileOpen]);
+  }, [mobileOpen, dark]);
 
-  // Heroes keep absolute/transparent chrome. All other public pages pin a solid
-  // fixed header so forms and cards cannot paint over the nav.
+  // Always fixed + solid so the nav never disappears into a hero or under forms.
   const shell = dark
-    ? mobileOpen
-      ? "fixed inset-x-0 top-0 z-50 bg-sea-deep"
-      : "absolute inset-x-0 top-0 z-20 bg-transparent"
-    : overlay
-      ? mobileOpen
-        ? "fixed inset-x-0 top-0 z-50 bg-white"
-        : "absolute inset-x-0 top-0 z-20 bg-transparent"
-      : "fixed inset-x-0 top-0 z-50 border-b border-line/70 bg-white";
+    ? "fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-sea-deep"
+    : "fixed inset-x-0 top-0 z-50 border-b border-line/70 bg-white";
 
-  const navRow = dark
-    ? mobileOpen
-      ? "border-b border-white/10 bg-sea-deep"
-      : "bg-transparent"
-    : overlay
-      ? mobileOpen
-        ? "border-b border-line/80 bg-white shadow-md"
-        : "bg-transparent"
-      : "bg-white";
+  const navRow = dark ? "bg-sea-deep" : "bg-white";
 
   const brand = dark ? "text-white" : "text-ink";
   const navMuted = dark
@@ -193,7 +181,12 @@ export function SiteHeader({
             </Link>
           ))}
 
-          <PublicAuthLinks signInClass={signIn} signUpClass={signUp} dark={dark} />
+          <PublicAuthLinks
+            signInClass={signIn}
+            signUpClass={signUp}
+            dark={dark}
+            signedIn={signedIn}
+          />
         </nav>
 
         <div className="flex items-center gap-2 lg:hidden">
@@ -282,6 +275,7 @@ export function SiteHeader({
                   signUpClass={`${signUp} w-full justify-center`}
                   deskClass={`${signUp} w-full justify-center`}
                   dark={dark}
+                  signedIn={signedIn}
                 />
               </div>
             </nav>
@@ -289,13 +283,11 @@ export function SiteHeader({
         </>
       ) : null}
     </header>
-    {pinChrome ? (
-      <div
-        aria-hidden
-        className="shrink-0"
-        style={{ height: headerOffset }}
-      />
-    ) : null}
+    <div
+      aria-hidden
+      className="shrink-0"
+      style={{ height: headerOffset }}
+    />
     </>
   );
 }

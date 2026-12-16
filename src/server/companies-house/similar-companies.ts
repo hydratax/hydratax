@@ -115,14 +115,50 @@ export async function findSimilarCompanies(opts: {
   };
 }
 
+/**
+ * Related companies for public profiles — local hub JSONL only.
+ * Never calls Companies House (avoids SSR GB-Hrs + crawl BFS via live search).
+ */
+export function findRelatedCompaniesLocal(opts: {
+  companyNumber: string;
+  sicCode?: string | null;
+  location?: string | null;
+  limit?: number;
+}): {
+  byIndustry: DirectoryCompanyLink[];
+  byLocation: DirectoryCompanyLink[];
+} {
+  const limit = opts.limit ?? 8;
+  const exclude = opts.companyNumber.toUpperCase();
+
+  const byIndustry = opts.sicCode
+    ? (listCompaniesFromDirectoryDb({
+        sicCode: opts.sicCode,
+        size: limit + 4,
+      }) ?? []
+      ).filter((c) => c.companyNumber.toUpperCase() !== exclude).slice(0, limit)
+    : [];
+
+  const byLocation = opts.location
+    ? (listCompaniesFromDirectoryDb({
+        location: opts.location,
+        size: limit + 4,
+      }) ?? []
+      ).filter((c) => c.companyNumber.toUpperCase() !== exclude).slice(0, limit)
+    : [];
+
+  return { byIndustry, byLocation };
+}
+
 export async function listCompaniesForHub(opts: {
   sicCode?: string;
   location?: string;
   size?: number;
 }): Promise<DirectoryCompanyLink[]> {
-  const size = opts.size ?? 40;
+  // Keep hub fan-out modest: enough for SEO discovery, not a crawl explosion.
+  const size = Math.min(opts.size ?? 24, 32);
 
-  // Prefer local Basic Company Data SQLite (no CH quota) when present.
+  // Prefer local Basic Company Data (no CH quota) when present.
   const local = listCompaniesFromDirectoryDb({
     sicCode: opts.sicCode,
     location: opts.location,
@@ -130,22 +166,14 @@ export async function listCompaniesForHub(opts: {
   });
   if (local && local.length > 0) return local;
 
-  let items = await advancedOrEmpty({
+  // One cached advanced search only — no name-search fallback stampede on hubs.
+  const items = await advancedOrEmpty({
     sicCodes: opts.sicCode ? [opts.sicCode] : undefined,
     location: opts.location,
     companyStatus: ["active"],
     size,
     revalidate: 86_400,
   });
-
-  // Advanced search often 429s; also treat empty as a soft failure and fall back.
-  if (items.length === 0) {
-    items = await nameSearchFallback({
-      sicCode: opts.sicCode,
-      location: opts.location,
-      size,
-    });
-  }
 
   return toDirectoryLinks(items);
 }

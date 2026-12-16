@@ -2,6 +2,7 @@ import { requireSession } from "@/server/auth/session";
 import { isPlatformAdmin } from "@/server/auth/admin";
 import { isPresentationDemoMode } from "@/server/demo/presentation-mode";
 import { AppShellHeader } from "@/components/app-shell-header";
+import { DeskBackButton } from "@/components/desk-back-button";
 import { LearnerbeeCoachBubble } from "@/components/learnerbee/coach-bubble";
 
 export async function AppShell({ children }: { children: React.ReactNode }) {
@@ -57,6 +58,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         presentationDemo={presentationDemo}
       />
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
+        <DeskBackButton />
         {children}
       </main>
       <LearnerbeeCoachBubble />

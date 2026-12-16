@@ -49,6 +49,7 @@ export default async function ClientOverviewPage({
   const { id: ref } = await params;
   const { client, slug, clientId } = await loadClientPage(ref);
   const canInvoices = canAccessModule(session.moduleAccess, "invoices");
+  const isLtd = client.type === "limited_company";
   const [connection, invoices, ct600Returns, practiceDirectors, emailLogs] =
     await Promise.all([
       getConnectionStatus(clientId).catch(() => ({
@@ -59,8 +60,9 @@ export default async function ClientOverviewPage({
       canInvoices
         ? listClientInvoices(clientId).catch(() => [])
         : Promise.resolve([]),
-      listCt600Returns(clientId).catch(() => []),
-      listPracticeDirectors().catch(() => []),
+      isLtd ? listCt600Returns(clientId).catch(() => []) : Promise.resolve([]),
+      // Ltd overview needs directors for this company; skip practice-wide scan otherwise.
+      isLtd ? listPracticeDirectors().catch(() => []) : Promise.resolve([]),
       listClientEmailLogs(clientId).catch(() => []),
     ]);
   const workStage = normalizeWorkStage(client.deskProfile?.workStage);
@@ -69,13 +71,12 @@ export default async function ClientOverviewPage({
     ("companiesHouse" in client
       ? (client.companiesHouse as ClientCompaniesHouseSnapshot | null)
       : null) ?? null;
-  const isLtd = client.type === "limited_company";
   // Only people linked to THIS company — never the whole practice list.
   const overviewDirectors = isLtd
     ? practiceDirectors.filter((d) =>
         d.companies.some((c) => c.clientId === clientId),
       )
-    : practiceDirectors;
+    : [];
   const lastMadeUp = ch?.lastAccountsMadeUpTo ?? null;
   const filedReturn =
     lastMadeUp != null

@@ -3,7 +3,7 @@ import { siteUrl } from "@/lib/site";
 
 const SITE = siteUrl();
 
-/** AI / SEO scrapers that burn Companies House quota without sending customers. */
+/** Scrapers that burn CH/Netlify quota without ranking value — keep Google/Bing open. */
 const DIRECTORY_SCRAPER_BOTS = [
   "GPTBot",
   "ChatGPT-User",
@@ -48,7 +48,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: DIRECTORY_PATHS,
       })),
     ],
-    // Both must return application/xml without an auth redirect.
     sitemap: [`${SITE}/sitemap.xml`, `${SITE}/company/sitemap.xml`],
     host: SITE,
   };

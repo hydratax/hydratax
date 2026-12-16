@@ -20,6 +20,7 @@ import { enrichAccountsDraftFromLedger } from "@/server/accounts/enrich-accounts
 import { emptyBankLedger } from "@/lib/bank-ledger";
 import { parseComparatives, companiesHouseAccountsPeriod } from "@/lib/accounting-periods";
 import { buildCategoryLabelMap } from "@/lib/bank-categories";
+import { parseBankTaggedDescription } from "@/lib/bank/bank-tx-meta";
 import { deskListCustomBankCategories } from "@/server/db/desk-store";
 import { appendAuditEvent } from "@/server/audit/log";
 import { tryGetDb } from "@/server/db";
@@ -39,11 +40,15 @@ import {
 
 function mapDeskBankTransaction(row: Record<string, unknown>) {
   const mapped = mapSnakeCaseRow(row);
+  const description = String(mapped.description ?? "");
+  // D1 desk table has no source/confidence columns — recover cash/manual from
+  // the description wire format so UI can highlight those rows.
+  const manual = parseBankTaggedDescription(description).manual;
   return {
     id: String(mapped.id),
     clientId: String(mapped.clientId),
     dated: String(mapped.dated),
-    description: String(mapped.description),
+    description,
     amountPence: Number(mapped.amountPence),
     balancePence:
       mapped.balancePence == null ? null : Number(mapped.balancePence),
@@ -53,8 +58,8 @@ function mapDeskBankTransaction(row: Record<string, unknown>) {
     ) as BankCategory,
     matchedLedgerId:
       mapped.matchedLedgerId == null ? null : String(mapped.matchedLedgerId),
-    confidence: "low" as const,
-    source: "desk",
+    confidence: (manual ? "high" : "low") as "high" | "low",
+    source: manual ? "manual" : "desk",
     createdAt: String(mapped.createdAt),
   };
 }

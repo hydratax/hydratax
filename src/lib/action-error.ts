@@ -8,7 +8,7 @@ export function humanizeActionError(
   fallback = "Something went wrong. Please try again.",
 ): string {
   const raw = (message ?? "").trim();
-  if (!raw) return fallback;
+  if (!raw || raw === "none" || raw === "<none>") return fallback;
 
   // Zod / validation dumps (JSON array or stringified issues)
   const zodFriendly = friendlyZodMessage(raw);

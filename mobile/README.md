@@ -1,58 +1,60 @@
-# HydraTax mobile path (web → PWA → native)
+# HydraTax mobile (Capacitor → iOS)
 
-HydraTax stays a **Next.js** app. Phones get a great experience first via responsive web + PWA. Native iOS/Android shells wrap the same URL with **Capacitor** (no rewrite to React Native).
+HydraTax stays **Next.js on https://hydratax.uk**. The iOS app is a Capacitor
+WebView shell that loads that URL (SSR, auth, HMRC, Stripe all keep working).
 
-## 1. Responsive web (done in app)
+| | |
+|---|---|
+| **Bundle ID** | `uk.hydratax.app` |
+| **App name** | HydraTax |
+| **Web URL** | `https://hydratax.uk` (override with `CAPACITOR_SERVER_URL`) |
 
-- Shared `SiteHeader` with mobile drawer (Sign in / Sign up)
-- App shell already uses `MobileNav`
-- Safe-area and touch-friendly base styles in `globals.css`
-- `src/lib/platform.ts` detects web / PWA / Capacitor
+## Repo status
 
-## 2. Install as PWA (no App Store)
+- [x] `capacitor.config.ts` — remote URL shell
+- [x] Capacitor packages + iOS project under `ios/`
+- [x] Plugins: App, SplashScreen, StatusBar, Haptics
+- [x] `codemagic.yaml` — cloud build → TestFlight (needs your Apple keys)
+- [ ] App Store Connect app + signing
+- [ ] 1024×1024 App Store icon set in Xcode assets
+- [ ] Native extras for Apple 4.2 (Face ID / push) — next pass
+- [ ] TestFlight → App Review
 
-1. Deploy the site (e.g. https://hydratax.uk)
-2. Open in mobile Safari / Chrome → **Add to Home Screen** / **Install app**
-3. Manifest: `src/app/manifest.ts` (theme teal, standalone display)
-
-## 3. Native apps with Capacitor
-
-```bash
-npm i @capacitor/core @capacitor/app @capacitor/status-bar @capacitor/keyboard @capacitor/splash-screen
-npm i -D @capacitor/cli @capacitor/ios @capacitor/android
-
-# config already at /capacitor.config.ts
-npx cap add ios
-npx cap add android
-npx cap sync
-npx cap open ios      # Xcode
-npx cap open android  # Android Studio
-```
-
-Set the WebView URL (production or preview):
+## Local (Mac with Xcode)
 
 ```bash
-# .env / CI
-CAPACITOR_SERVER_URL=https://hydratax.uk
+npm ci
+npx cap sync ios
+npx cap open ios
 ```
 
-Then `npx cap sync` and rebuild.
+Then Signing & Capabilities → your Team → Archive → Upload.
 
-### Why `server.url` instead of static export?
+## Cloud (no Mac) — Codemagic
 
-Next.js uses SSR, Server Actions, and API routes. Capacitor loads the hosted site so auth, Stripe, HMRC, and Companies House keep working. Offline-first static export is a later optimisation.
+1. Create a Codemagic account, connect this GitHub repo.
+2. Add **App Store Connect API key** integration (see “What we need from you”).
+3. Match `integrations.app_store_connect` name in `codemagic.yaml`.
+4. Set `APP_STORE_APPLE_ID` once the app exists in App Store Connect.
+5. Run workflow **HydraTax iOS → TestFlight**.
 
-### App IDs
+## What we need from you (blockers)
 
-| Store    | Bundle / application id |
-|----------|-------------------------|
-| Apple    | `uk.hydratax.app`       |
-| Google   | `uk.hydratax.app`       |
+Reply with these (passwords via secure channel / Codemagic UI — **not** in chat if you prefer):
 
-## 4. Checklist before store submit
+1. **Apple Developer** — enrolled? (yes/no). Apple ID email used for the team.
+2. **App Store Connect API key** (best for CI):
+   - Issuer ID  
+   - Key ID  
+   - `.p8` private key file (upload in Codemagic, or tell me you added it there)
+3. **Confirm bundle ID** `uk.hydratax.app` (change now or never).
+4. **Demo login** for App Review (email + password that can open the desk).
+5. **Build machine**: Codemagic (recommended on Windows) **or** you have a Mac.
+6. **Icon**: OK to use `public/brand/logo.png`, or supply a 1024×1024 PNG.
+7. **v1 native extras** — pick at least one: Face ID unlock · push filing reminders · Sign in with Apple.
 
-- [ ] Apple Developer + Google Play accounts
-- [ ] Privacy policy URL (already on site)
-- [ ] Splash + app icons (1024 / adaptive)
-- [ ] Deep links for Stripe return URLs
-- [ ] Test Sign in / CS01 / checkout on real devices
+Privacy policy URL for the store listing: `https://hydratax.uk/privacy`
+
+## Why not a static Next export?
+
+Server Actions, auth cookies, HMRC/CH APIs need the live site. The shell points at production.

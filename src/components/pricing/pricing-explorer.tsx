@@ -49,10 +49,10 @@ function sectionIdFromHash(hash: string): string | null {
 
 export function PricingExplorer({
   stripeReady,
-  signedIn,
+  signedIn: signedInProp,
 }: {
   stripeReady: boolean;
-  /** True only with a real signed-in practice session — anonymous never hits Stripe. */
+  /** SSR default; upgraded from the browser session after mount (keeps /pricing cacheable). */
   signedIn: boolean;
 }) {
   const searchParams = useSearchParams();
@@ -65,6 +65,27 @@ export function PricingExplorer({
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [signedIn, setSignedIn] = useState(signedInProp);
+
+  useEffect(() => {
+    if (signedInProp) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/auth/session-status", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const data = (await res.json()) as { signedIn?: boolean };
+        if (!cancelled) setSignedIn(Boolean(data.signedIn));
+      } catch {
+        if (!cancelled) setSignedIn(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [signedInProp]);
 
   function selectSection(id: string, opts?: { scroll?: boolean }) {
     setActiveId(id);

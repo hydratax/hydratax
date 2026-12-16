@@ -19,6 +19,12 @@
  * Phase C: local Basic Company Data → SQLite hubs (no cloud) + optional sitemap shards.
  * Phase D: Search Console monitoring, internal-link refresh, freshness signals
  *   (accounts due / CS due) on titles where useful.
+ *
+ * Netlify credit guardrails:
+ * - Public profiles/hubs must stay cookie-free so ISR + CDN can cache HTML.
+ * - Seeded `/company/sitemap.xml` (~hubs × COMPANY_SITEMAP_HUB_SAMPLE) is OK.
+ * - Never publish mega `public/company-sitemaps/` (millions of URLs) until pages
+ *   are served from durable CDN/static storage — that volume burns Functions.
  */
 
 import { companyProfilePath } from "@/lib/company-slug";

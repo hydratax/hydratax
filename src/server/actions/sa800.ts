@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/server/auth/session";
 import { getClient } from "@/server/actions/clients";
 import { demoStore } from "@/server/demo/store";
-import { sa800DraftSchema, type Sa800Draft } from "@/lib/sa800/schema";
+import { parseSa800Draft, type Sa800Draft } from "@/lib/sa800/schema";
 import { calculateSa800 } from "@/lib/sa800/calculate";
 import { appendAuditEvent } from "@/server/audit/log";
 
@@ -30,14 +30,18 @@ function returns(): Sa800Stored[] {
 
 export async function getSa800Draft(clientId: string, taxYear: string) {
   await getClient(clientId);
-  return (
+  const row =
     returns().find(
       (r) =>
         r.clientId === clientId &&
         r.taxYear === taxYear &&
         r.status === "draft",
-    ) ?? null
-  );
+    ) ?? null;
+  if (!row) return null;
+  const draft = parseSa800Draft(row.draft);
+  row.draft = draft;
+  row.calculation = calculateSa800(draft);
+  return row;
 }
 
 export async function listSa800Returns(clientId: string) {
@@ -65,7 +69,7 @@ export async function saveSa800Draft(input: {
     throw new Error("SA800 is for partnership clients");
   }
 
-  const draft = sa800DraftSchema.parse(input.draft);
+  const draft = parseSa800Draft(input.draft);
   const calculation = calculateSa800(draft);
   const now = new Date().toISOString();
   const existing = await getSa800Draft(input.clientId, draft.taxYear);
@@ -100,6 +104,31 @@ export async function saveSa800Draft(input: {
   revalidatePath(`/clients/${input.clientId}`);
   revalidatePath(`/clients/${input.clientId}/sa800`);
   return row;
+}
+
+export async function deleteSa800Return(input: {
+  clientId: string;
+  taxYear: string;
+}) {
+  const session = await requireSession();
+  if (session.role === "readonly") throw new Error("Forbidden");
+  await getClient(input.clientId);
+  const store = returns();
+  const next = store.filter(
+    (r) =>
+      !(r.clientId === input.clientId && r.taxYear === input.taxYear),
+  );
+  (demoStore as StoreWithSa800).sa800Returns = next;
+  await appendAuditEvent({
+    practiceId: session.practiceId,
+    clientId: input.clientId,
+    actorId: session.userId,
+    action: "sa800.draft.delete",
+    entityType: "sa800_return",
+    entityId: input.taxYear,
+  }).catch(() => undefined);
+  revalidatePath(`/clients/${input.clientId}/sa800`);
+  return { ok: true as const };
 }
 
 export async function submitSa800Draft(input: {

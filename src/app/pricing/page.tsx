@@ -3,10 +3,9 @@ import { PricingExplorer } from "@/components/pricing/pricing-explorer";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { isStripeConfigured } from "@/lib/env";
-import { getOptionalSession } from "@/server/auth/session";
 
-/** Always resolve session per request — never bake signedIn into a shared cache. */
-export const dynamic = "force-dynamic";
+/** Cookie-free so marketing/SEO crawls hit CDN instead of Functions. */
+export const revalidate = 86_400;
 
 export const metadata = {
   title:
@@ -47,11 +46,6 @@ export const metadata = {
 };
 
 export default async function PricingPage() {
-  const session = await getOptionalSession();
-  // Local/demo memory sessions must not count as signed-in for checkout —
-  // anonymous visitors always create a real account before Stripe.
-  const signedIn = Boolean(session && !session.local);
-
   return (
     <div className="min-h-screen">
       <SiteHeader />
@@ -60,7 +54,8 @@ export default async function PricingPage() {
         <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-16 text-ink-soft">Loading pricing…</div>}>
           <PricingExplorer
             stripeReady={isStripeConfigured()}
-            signedIn={signedIn}
+            // Session is resolved client-side so this page stays CDN-cacheable.
+            signedIn={false}
           />
         </Suspense>
       </main>

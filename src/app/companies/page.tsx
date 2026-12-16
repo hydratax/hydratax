@@ -11,7 +11,8 @@ import {
 } from "@/lib/company-directory";
 import { siteUrl } from "@/lib/site";
 import { filingHrefForSession } from "@/lib/auth-return";
-import { getOptionalSession } from "@/server/auth/session";
+
+export const revalidate = 86_400;
 
 export const metadata: Metadata = {
   title: "UK company directory — find any Companies House company",
@@ -27,16 +28,15 @@ export const metadata: Metadata = {
 };
 
 export default async function CompaniesDirectoryPage() {
-  const session = await getOptionalSession();
-  const signedIn = Boolean(session);
+  // Anonymous CTAs only — avoid cookies() so this page stays ISR/CDN cacheable.
   const csHref = filingHrefForSession(
     "/companies-house/confirmation-statement",
-    signedIn,
+    false,
     "ch-service-confirmation-statement",
   );
   const accountsHref = filingHrefForSession(
     "/companies-house/accounts-ixbrl",
-    signedIn,
+    false,
     "ch-service-accounts-ixbrl",
   );
 

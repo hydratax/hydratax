@@ -507,7 +507,18 @@ export async function signInWithSupabase(
         error && typeof error === "object" && "code" in error
           ? String((error as { code?: string }).code ?? "")
           : "";
-      return { ok: false, error: friendlyAuthMessage(error.message, code) };
+      const status =
+        error && typeof error === "object" && "status" in error
+          ? Number((error as { status?: number }).status)
+          : 0;
+      console.error(
+        "[auth.signIn] supabase error",
+        safeErr({ message: error.message, code, status }),
+      );
+      return {
+        ok: false,
+        error: friendlyAuthMessage(error.message, code, status),
+      };
     }
     const userId = signedIn.user?.id;
     let suggest2fa = false;
@@ -549,9 +560,27 @@ export async function signInWithSupabase(
   }
 }
 
-function friendlyAuthMessage(raw: string, code = ""): string {
-  const m = raw.toLowerCase();
+function friendlyAuthMessage(raw: string, code = "", status = 0): string {
+  const m = (raw ?? "").toLowerCase().trim();
   const c = code.toLowerCase();
+  // Supabase/Cloudflare HTML error pages (e.g. 526 bad SSL) often parse as empty/"none".
+  if (
+    status === 526 ||
+    status === 525 ||
+    status === 502 ||
+    status === 503 ||
+    m.includes("invalid ssl") ||
+    m.includes("ssl certificate") ||
+    m.includes("<!doctype") ||
+    m.includes("<html")
+  ) {
+    return "Cannot reach the account service right now (connection/SSL). Check NEXT_PUBLIC_SUPABASE_URL in .env.local, or try again shortly.";
+  }
+  if (!m || m === "none" || m === "<none>") {
+    return status
+      ? `Sign in failed (service error ${status}). Try again in a moment.`
+      : "Sign in failed. Check your email and password, then try again.";
+  }
   if (c === "email_not_confirmed" || m.includes("email not confirmed") || m.includes("not confirmed")) {
     return "Confirm your email first — check your inbox (and spam) for the HydraTax confirmation link, then sign in again.";
   }
@@ -573,7 +602,7 @@ function friendlyAuthMessage(raw: string, code = ""): string {
   if (m.includes("rate limit") || m.includes("too many")) {
     return "Too many attempts. Wait a minute and try again.";
   }
-  if (m.includes("password")) {
+  if (m.includes("password") && !m.includes("<")) {
     return raw;
   }
   return raw || "Something went wrong. Please try again.";

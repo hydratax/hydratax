@@ -414,10 +414,10 @@ export function BankCategorisedView({
         className={`group ${
           isDup
             ? "bg-amber-100/90 ring-1 ring-inset ring-amber-300"
-            : isSelected
-              ? "bg-sea/5"
-              : manual
-                ? "bg-amber-50/80 hover:bg-amber-50"
+            : manual
+              ? "bg-amber-50 hover:bg-amber-100/80 shadow-[inset_3px_0_0_0_rgba(245,158,11,0.85)]"
+              : isSelected
+                ? "bg-sea/5"
                 : "hover:bg-sand/30"
         }`}
       >
@@ -443,7 +443,7 @@ export function BankCategorisedView({
                 <span
                   tabIndex={0}
                   role="note"
-                  className="inline-flex h-3.5 w-3.5 shrink-0 cursor-help items-center justify-center rounded-full border border-ink-soft/40 bg-white text-ink-soft transition hover:border-sea hover:text-sea focus-visible:border-sea focus-visible:text-sea focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sea/30"
+                  className="inline-flex h-3.5 w-3.5 shrink-0 cursor-help items-center justify-center rounded-full border border-amber-400/70 bg-amber-100 text-amber-800 transition hover:border-amber-500 hover:text-amber-950 focus-visible:border-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50"
                   aria-label={`Cash / manual: ${displayDesc}`}
                 >
                   <svg

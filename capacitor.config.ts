@@ -1,10 +1,12 @@
+import type { CapacitorConfig } from "@capacitor/cli";
+
 /**
- * Capacitor wraps the live HydraTax site in iOS/Android WebViews.
- * Prefer pointing at production (or a preview URL) so Next.js SSR/API routes keep working.
+ * Capacitor wraps the live HydraTax site in an iOS/Android WebView.
+ * Points at production so Next.js SSR, auth, HMRC and Stripe keep working.
  *
- * Setup: see mobile/README.md
+ * Setup + App Store checklist: mobile/README.md
  */
-const config = {
+const config: CapacitorConfig = {
   appId: "uk.hydratax.app",
   appName: "HydraTax",
   webDir: "public",
@@ -16,14 +18,17 @@ const config = {
       "*.hydratax.uk",
       "hydratax-549.netlify.app",
       "*.netlify.app",
-      "localhost",
-      "127.0.0.1",
+      "accounts.google.com",
+      "*.supabase.co",
+      "checkout.stripe.com",
+      "*.stripe.com",
     ],
   },
   plugins: {
     SplashScreen: {
       launchShowDuration: 1200,
       backgroundColor: "#0f766e",
+      showSpinner: false,
     },
     StatusBar: {
       style: "DARK",
@@ -33,6 +38,7 @@ const config = {
   ios: {
     contentInset: "automatic",
     preferredContentMode: "mobile",
+    scheme: "HydraTax",
   },
   android: {
     allowMixedContent: false,

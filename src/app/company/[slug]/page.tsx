@@ -20,8 +20,7 @@ import {
   getCompanyProfile,
   isCompaniesHouseApiConfigured,
 } from "@/server/companies-house/api";
-import { findSimilarCompanies } from "@/server/companies-house/similar-companies";
-import { getOptionalSession } from "@/server/auth/session";
+import { findRelatedCompaniesLocal } from "@/server/companies-house/similar-companies";
 
 export const revalidate = 86_400;
 
@@ -80,14 +79,12 @@ export default async function PublicCompanyPage({
   }
 
   const facts = companyProfileFacts(profile);
-  const [similar, session] = await Promise.all([
-    findSimilarCompanies({
-      companyNumber: profile.company_number,
-      sicCode: profile.sic_codes?.[0] ?? null,
-      location: facts.location,
-    }),
-    getOptionalSession(),
-  ]);
+  // Cookie-free + local-only related links keeps ISR/CDN cacheable for SEO crawls.
+  const related = findRelatedCompaniesLocal({
+    companyNumber: profile.company_number,
+    sicCode: profile.sic_codes?.[0] ?? null,
+    location: facts.location,
+  });
 
   return (
     <div className="min-h-screen bg-paper">
@@ -95,9 +92,8 @@ export default async function PublicCompanyPage({
       <main>
         <PublicCompanyProfile
           profile={profile}
-          similarByIndustry={similar.byIndustry}
-          similarByLocation={similar.byLocation}
-          signedIn={Boolean(session)}
+          similarByIndustry={related.byIndustry}
+          similarByLocation={related.byLocation}
         />
         <script
           type="application/ld+json"

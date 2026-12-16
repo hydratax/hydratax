@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getEnv } from "@/lib/env";
 
 const LIVE_BASE = "https://api.company-information.service.gov.uk";
@@ -63,7 +64,10 @@ function withChGate<T>(fn: () => Promise<T>): Promise<T> {
 
 async function chFetch<T>(path: string, revalidate = 0): Promise<T> {
   const base = getCompaniesHouseApiBase();
-  const maxAttempts = 5;
+  // Cached/public SSR paths must fail fast on 429 — sleeping inside Netlify
+  // Functions was a major GB-Hrs burner under bot crawls.
+  const publicCached = revalidate > 0;
+  const maxAttempts = publicCached ? 1 : 3;
   let lastStatus = 0;
   let lastText = "";
 
@@ -89,12 +93,12 @@ async function chFetch<T>(path: string, revalidate = 0): Promise<T> {
       );
     }
 
-    // CH advanced search often returns 429 under burst traffic — wait and retry.
+    // Desk/API traffic may briefly retry; public ISR never sleeps on 429.
     if (res.status === 429 && attempt < maxAttempts) {
       const retryAfter = Number(res.headers.get("retry-after"));
       const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(retryAfter * 1000, 12_000)
-        : Math.min(700 * 2 ** (attempt - 1), 6_000);
+        ? Math.min(retryAfter * 1000, 2_000)
+        : Math.min(400 * 2 ** (attempt - 1), 1_500);
       await sleep(waitMs);
       continue;
     }
@@ -271,7 +275,8 @@ export async function advancedSearchCompanies(
   });
 }
 
-export async function getCompanyProfile(
+/** Request-deduped profile fetch (metadata + page share one CH call). */
+export const getCompanyProfile = cache(async function getCompanyProfile(
   companyNumber: string,
   revalidate = 0,
 ) {
@@ -279,7 +284,7 @@ export async function getCompanyProfile(
     `/company/${encodeURIComponent(companyNumber)}`,
     revalidate,
   );
-}
+});
 
 export async function getCompanyOfficers(companyNumber: string) {
   const data = await chFetch<{ items?: ChOfficer[] }>(

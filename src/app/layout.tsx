@@ -62,9 +62,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const body = (
-    <html lang="en-GB">
+    // suppressHydrationWarning: browser extensions (e.g. Guidde) inject attrs on
+    // <html>/<body> before React hydrates and trip a false Next.js overlay.
+    <html lang="en-GB" suppressHydrationWarning>
       <body
         className={`${dmSans.variable} ${fraunces.variable} ${sourceSerif.variable} ${payeDigits.variable} antialiased`}
+        suppressHydrationWarning
       >
         <NavPendingReset />
         {children}

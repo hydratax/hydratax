@@ -12,7 +12,8 @@ import {
   ACCOUNT_REQUIRED_CH_SERVICES,
   filingHrefForSession,
 } from "@/lib/auth-return";
-import { getOptionalSession } from "@/server/auth/session";
+
+export const revalidate = 86_400;
 
 export const metadata = {
   title:
@@ -31,8 +32,8 @@ export const metadata = {
 };
 
 export default async function CompaniesHousePage() {
-  const session = await getOptionalSession();
-  const signedIn = Boolean(session);
+  // Keep ISR/CDN cacheable — do not read session cookies on this public page.
+  const signedIn = false;
   const csHref = filingHrefForSession(
     "/companies-house/confirmation-statement",
     signedIn,

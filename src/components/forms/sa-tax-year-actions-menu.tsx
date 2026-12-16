@@ -3,7 +3,10 @@
 import { useEffect, useId, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { emailClientArtifact } from "@/server/actions/email-artifacts";
-import { sendSaPdfsViaWhatsApp } from "@/server/actions/whatsapp-desk";
+import {
+  getMyWhatsAppAllocation,
+  sendSaPdfsViaWhatsApp,
+} from "@/server/actions/whatsapp-desk";
 
 export type SaTaxYearActionsContext = {
   clientId: string;
@@ -63,6 +66,7 @@ export function SaTaxYearActionsMenu({
   const [body, setBody] = useState(defaultSaMessage(ctx.taxYearLabel));
   const [mounted, setMounted] = useState(false);
   const [pending, start] = useTransition();
+  const [whatsappReady, setWhatsappReady] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -91,6 +95,20 @@ export function SaTaxYearActionsMenu({
     setSubject(defaultSaSubject(ctx.clientName, ctx.taxYearLabel));
     setBody(defaultSaMessage(ctx.taxYearLabel));
     setEmailOpen(false);
+    let cancelled = false;
+    void getMyWhatsAppAllocation()
+      .then((res) => {
+        if (cancelled) return;
+        setWhatsappReady(
+          Boolean(res.platformReady && res.allocation?.enabled),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setWhatsappReady(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open, ctx.contactEmail, ctx.clientName, ctx.taxYearLabel]);
 
   const canEmailUploaded = Boolean(
@@ -171,10 +189,10 @@ export function SaTaxYearActionsMenu({
               role="dialog"
               aria-modal="true"
               aria-labelledby={titleId}
-              className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-xl"
+              className="flex w-full max-w-lg flex-col rounded-2xl border border-line bg-white shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+              <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
                 <div className="min-w-0">
                   {ctx.statusLabel ? (
                     <p className="text-xs font-bold uppercase tracking-[0.14em] text-sea">
@@ -200,7 +218,7 @@ export function SaTaxYearActionsMenu({
                 </button>
               </div>
 
-              <div className="space-y-1 overflow-y-auto px-2 py-2 sm:px-3 sm:py-3">
+              <div className="space-y-1 px-2 py-2 sm:px-3 sm:py-3">
                 <ActionButton
                   disabled={pending}
                   onClick={() => {
@@ -272,7 +290,7 @@ export function SaTaxYearActionsMenu({
                   title="Upload SA302"
                   blurb="Attach the tax calculation PDF."
                 />
-                {canEmail ? (
+                {whatsappReady && canEmail ? (
                   <ActionButton
                     disabled={pending}
                     onClick={() => {
@@ -292,7 +310,7 @@ export function SaTaxYearActionsMenu({
                       });
                     }}
                     title="WhatsApp SA100 & SA302"
-                    blurb="Send the PDFs on HydraTax WhatsApp (uses practice volume)."
+                    blurb="Send the PDFs to the client on WhatsApp."
                   />
                 ) : null}
                 {canEmail ? (

@@ -26,7 +26,7 @@ export function DynamicHero() {
       <div className="hero-lumen__aurora" aria-hidden />
       <div className="hero-lumen__beam" aria-hidden />
 
-      <div className="relative z-10 mx-auto grid min-h-[100svh] max-w-6xl items-center gap-14 px-4 pb-20 pt-36 md:px-6 md:pt-32 lg:grid-cols-[1fr_minmax(0,26rem)] lg:gap-16">
+      <div className="relative z-10 mx-auto grid min-h-[calc(100svh-7rem)] max-w-6xl items-center gap-14 px-4 pb-20 pt-10 md:px-6 md:pt-12 lg:grid-cols-[1fr_minmax(0,26rem)] lg:gap-16">
         <div className="max-w-xl">
           <p className="animate-rise hero-lumen__brand display text-[clamp(2.85rem,7.5vw,4.85rem)] font-semibold tracking-tight text-ink">
             HydraTax

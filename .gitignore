@@ -35,6 +35,12 @@ yarn-error.log*
 .env*
 !.env.example
 
+# Apple / Codemagic secrets for iOS deploy (never commit)
+/mobile/secrets/*
+!/mobile/secrets/PUT_FILES_HERE.md
+!/mobile/secrets/asc.env.example
+!/mobile/secrets/review-demo.env.example
+
 # vercel
 .vercel
 

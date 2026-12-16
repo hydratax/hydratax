@@ -32,6 +32,19 @@
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"
     Cross-Origin-Opener-Policy = "same-origin"
 
+# Directory HTML: prefer CDN after first render (Next ISR + OpenNext). Defence in depth.
+[[headers]]
+  for = "/company/*"
+  [headers.values]
+    Netlify-CDN-Cache-Control = "public, s-maxage=86400, durable, stale-while-revalidate=604800"
+    Cache-Control = "public, s-maxage=86400, stale-while-revalidate=604800"
+
+[[headers]]
+  for = "/companies/*"
+  [headers.values]
+    Netlify-CDN-Cache-Control = "public, s-maxage=86400, durable, stale-while-revalidate=604800"
+    Cache-Control = "public, s-maxage=86400, stale-while-revalidate=604800"
+
 # Keep auth cookies + OAuth PKCE on one host (apex).
 [[redirects]]
   from = "https://www.hydratax.uk/*"

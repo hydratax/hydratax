@@ -24,6 +24,7 @@ const PUBLIC_PREFIXES = [
   "/verify-2fa",
   "/secure-device",
   "/auth",
+  "/api/auth",
   "/terms",
   "/privacy",
   "/legal",

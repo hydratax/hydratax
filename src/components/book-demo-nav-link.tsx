@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/env";
 
 /** Footer / nav link — hidden when the visitor already has a session. */
 export function BookDemoNavLink({
@@ -16,18 +14,15 @@ export function BookDemoNavLink({
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) {
-      setSignedIn(false);
-      return;
-    }
     let cancelled = false;
     void (async () => {
       try {
-        const supabase = createClient();
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (!cancelled) setSignedIn(Boolean(session?.user));
+        const res = await fetch("/api/auth/session-status", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const data = (await res.json()) as { signedIn?: boolean };
+        if (!cancelled) setSignedIn(Boolean(data.signedIn));
       } catch {
         if (!cancelled) setSignedIn(false);
       }

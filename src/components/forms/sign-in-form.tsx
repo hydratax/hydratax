@@ -119,7 +119,11 @@ export function SignInForm() {
             });
             if (!res.ok) {
               clearNavPending();
-              setError(res.error);
+              setError(
+                res.error?.trim() && res.error.trim() !== "<none>"
+                  ? res.error
+                  : "Sign in failed. Check your email and password, then try again.",
+              );
               return;
             }
             // Server already routes via /secure-device (and /verify-2fa when needed).

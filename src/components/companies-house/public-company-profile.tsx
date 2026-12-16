@@ -108,6 +108,7 @@ function RelatedStream({
           <li key={c.companyNumber}>
             <Link
               href={c.href}
+              rel="nofollow"
               className="company-related-link group flex items-baseline justify-between gap-3 rounded-xl px-3 py-2.5 transition hover:bg-white hover:shadow-[0_10px_28px_-18px_rgba(15,118,110,0.35)]"
               style={{ animationDelay: `${0.12 + i * 0.03}s` }}
             >

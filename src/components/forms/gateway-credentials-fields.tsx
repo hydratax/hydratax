@@ -85,10 +85,6 @@ export function GatewayCredentialsFields({
             disabled={disabled || pending}
             required={live}
           />
-          <p className="mt-1 text-xs text-ink-soft">
-            Your login as the filing accountant — saved only on your account for
-            this client (colleagues cannot see it).
-          </p>
         </div>
         <div>
           <label className="label">Government Gateway password</label>
@@ -148,10 +144,7 @@ export function GatewayCredentialsFields({
         ) : null}
       </div>
 
-      <p className="text-xs text-ink-soft">
-        {hint ??
-          "Each accountant uses their own Government Gateway. Credentials are never stored in server env — only on your user account for this client, encrypted. Colleagues cannot see them; the password is never shown again after you save it."}
-      </p>
+      {hint ? <p className="text-xs text-ink-soft">{hint}</p> : null}
       {loadError ? (
         <p className="text-xs text-danger">{loadError}</p>
       ) : null}

@@ -519,7 +519,7 @@ export async function sendClientCommunicationEmail(
       clientId: data.clientId,
       kind: "email",
       label: `Email sent — ${data.subject}`,
-      detail: `To ${data.toEmail} · via ${outbound.delivery}`,
+      detail: `To ${data.toEmail}`,
       desk,
     });
     // SA pack emails count as sent to client for approval.

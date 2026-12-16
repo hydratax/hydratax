@@ -275,41 +275,29 @@ function ExpenseLine({
   }, [disallowable]);
 
   return (
-    <details className="rounded-lg border border-line bg-white px-3 py-2">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 marker:content-none [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 text-xs leading-snug text-sea">
-          <span className="font-semibold">{box} · </span>
-          {label}
-        </span>
-        <span className="flex shrink-0 items-center gap-2 text-xs text-ink-soft">
-          {value > 0 ? gbp(value) : "—"}
-          <span className="text-base leading-none text-ink" aria-hidden>
-            ▾
-          </span>
-        </span>
-      </summary>
-      <div className="mt-2 space-y-2 border-t border-line pt-2">
+    <div className="space-y-1.5">
+      <L label={label} box={box}>
         <Money value={value} onChange={onChange} />
-        <label className="flex items-center gap-2 text-xs text-ink">
-          <input
-            type="checkbox"
-            className="size-4 rounded border-line"
-            checked={showDis}
-            onChange={(e) => {
-              const on = e.target.checked;
-              setShowDis(on);
-              if (!on) onDisallowableChange(0);
-            }}
-          />
-          Disallowable expense
-        </label>
-        {showDis ? (
-          <L label="Disallowable amount" box={`${box}d`}>
-            <Money value={disallowable} onChange={onDisallowableChange} />
-          </L>
-        ) : null}
-      </div>
-    </details>
+      </L>
+      <label className="flex items-center gap-2 text-xs text-ink-soft">
+        <input
+          type="checkbox"
+          className="size-4 rounded border-line"
+          checked={showDis}
+          onChange={(e) => {
+            const on = e.target.checked;
+            setShowDis(on);
+            if (!on) onDisallowableChange(0);
+          }}
+        />
+        Disallowable
+      </label>
+      {showDis ? (
+        <L label="Disallowable amount" box={`${box}d`}>
+          <Money value={disallowable} onChange={onDisallowableChange} />
+        </L>
+      ) : null}
+    </div>
   );
 }
 
@@ -1171,74 +1159,64 @@ export function Sa100Wizard({
                     />
                   </L>
 
-                  <SubHead>
-                    Allowable expenses (boxes 17–30) — or total only in box 31 if
-                    turnover under £90,000
-                  </SubHead>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {SE_EXPENSE_LINES.map((line) => (
-                      <ExpenseLine
-                        key={line.key}
-                        box={line.box}
-                        label={line.label}
-                        value={draft[line.key]}
-                        disallowable={draft[line.disKey]}
-                        onChange={(n) => {
-                          setDraft((d) => {
-                            const next = emptySa100Draft({
-                              ...d,
-                              [line.key]: n,
-                            });
-                            const broken = seExpensesBreakdownTotal(next);
-                            return emptySa100Draft({
-                              ...next,
-                              seExpenses: broken > 0 ? broken : next.seExpenses,
-                              seDisallowableTotal:
-                                seDisallowableBreakdownTotal(next),
-                            });
+                  <SubHead>Allowable expenses</SubHead>
+                  {SE_EXPENSE_LINES.map((line) => (
+                    <ExpenseLine
+                      key={line.key}
+                      box={line.box}
+                      label={line.label}
+                      value={draft[line.key]}
+                      disallowable={draft[line.disKey]}
+                      onChange={(n) => {
+                        setDraft((d) => {
+                          const next = emptySa100Draft({
+                            ...d,
+                            [line.key]: n,
                           });
-                        }}
-                        onDisallowableChange={(n) => {
-                          setDraft((d) => {
-                            const next = emptySa100Draft({
-                              ...d,
-                              [line.disKey]: n,
-                            });
-                            return emptySa100Draft({
-                              ...next,
-                              seDisallowableTotal:
-                                seDisallowableBreakdownTotal(next),
-                            });
+                          const broken = seExpensesBreakdownTotal(next);
+                          return emptySa100Draft({
+                            ...next,
+                            seExpenses: broken > 0 ? broken : next.seExpenses,
+                            seDisallowableTotal:
+                              seDisallowableBreakdownTotal(next),
                           });
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    <L
-                      label="Total expenses (sum of boxes 17–30, or enter total only)"
-                      box="31"
-                    >
-                      <Money
-                        value={
-                          seExpensesBreakdownTotal(draft) > 0
-                            ? seExpensesBreakdownTotal(draft)
-                            : draft.seExpenses
-                        }
-                        onChange={(seExpenses) => {
-                          if (seExpensesBreakdownTotal(draft) > 0) return;
-                          patch({ seExpenses });
-                        }}
-                        readOnly={seExpensesBreakdownTotal(draft) > 0}
-                      />
-                    </L>
-                    <L label="Total disallowable expenses" box="46">
-                      <Money
-                        value={seDisallowableBreakdownTotal(draft)}
-                        readOnly
-                      />
-                    </L>
-                  </div>
+                        });
+                      }}
+                      onDisallowableChange={(n) => {
+                        setDraft((d) => {
+                          const next = emptySa100Draft({
+                            ...d,
+                            [line.disKey]: n,
+                          });
+                          return emptySa100Draft({
+                            ...next,
+                            seDisallowableTotal:
+                              seDisallowableBreakdownTotal(next),
+                          });
+                        });
+                      }}
+                    />
+                  ))}
+                  <L label="Total expenses" box="31">
+                    <Money
+                      value={
+                        seExpensesBreakdownTotal(draft) > 0
+                          ? seExpensesBreakdownTotal(draft)
+                          : draft.seExpenses
+                      }
+                      onChange={(seExpenses) => {
+                        if (seExpensesBreakdownTotal(draft) > 0) return;
+                        patch({ seExpenses });
+                      }}
+                      readOnly={seExpensesBreakdownTotal(draft) > 0}
+                    />
+                  </L>
+                  <L label="Total disallowable expenses" box="46">
+                    <Money
+                      value={seDisallowableBreakdownTotal(draft)}
+                      readOnly
+                    />
+                  </L>
 
                   <SubHead>Capital allowances (boxes 49–57)</SubHead>
                   <L label="Annual Investment Allowance" box="49">
@@ -2103,7 +2081,7 @@ export function Sa100Wizard({
                 hasSavedPassword={hasSavedPassword}
                 onHasSavedPasswordChange={setHasSavedPassword}
                 live
-                hint="Live HMRC submit (SA100 + employment / self-employment / UK property). Credentials are saved to your user account for this client only — never shared with colleagues."
+                hint=""
               />
             </div>
           )}

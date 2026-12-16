@@ -217,10 +217,12 @@ export async function buildSa800Pdf(input: {
     banner(page, font, bold, meta, page.getSize().width);
   }
 
-  const totalIncome = input.calculation.totalIncome;
-  const totalExpenses = input.calculation.totalExpenses;
-  const profit = input.calculation.profitBeforeAllocation;
-  const useDetailed = totalIncome >= 90_000;
+  const d = input.draft;
+  const c = input.calculation;
+  const totalIncome = c.totalIncome;
+  const totalExpenses = c.totalExpenses;
+  const profit = c.profitBeforeAllocation;
+  const useDetailed = !c.useSimplified;
 
   // —— Page 1 — tax reference (UTR) ——
   const p1 = all[0];
@@ -236,84 +238,102 @@ export async function buildSa800Pdf(input: {
       font,
       layout.name.x,
       layout.name.y,
-      input.draft.partnershipName || input.clientName,
+      d.partnershipName || input.clientName,
     );
     drawLine(
       p2,
       font,
       layout.description.x,
       layout.description.y,
-      input.draft.tradeDescription,
+      d.tradeDescription,
     );
-    if (input.draft.booksFrom) {
+    if (d.booksFrom) {
       drawDateBoxes(
         p2,
         font,
         layout.periodStart.x,
         layout.periodStart.y,
-        input.draft.booksFrom,
+        d.booksFrom,
       );
     }
-    if (input.draft.booksTo) {
+    if (d.booksTo) {
       drawDateBoxes(
         p2,
         font,
         layout.periodEnd.x,
         layout.periodEnd.y,
-        input.draft.booksTo,
+        d.booksTo,
       );
     }
-    if (input.draft.traditionalAccounting) {
+    if (d.traditionalAccounting) {
       drawX(p2, bold, layout.box39.x, layout.box39.y);
     }
     // Q3 — trade or profession during the year (Yes)
-    drawX(p2, bold, 520, 645);
+    if (d.q3Trade) drawX(p2, bold, 520, 645);
   }
 
   // —— Page 3 — simplified income/expenses (always useful; required under £90k) ——
   const p3 = all[2];
   if (p3) {
-    drawMoney(p3, font, 484.4, 321.1, totalIncome);
-    drawMoney(p3, font, 484.4, 302.1, totalExpenses);
-    drawMoney(p3, font, 484, 269.9, profit);
+    drawMoney(p3, font, 484.4, 321.1, c.box324 || totalIncome);
+    drawMoney(p3, font, 484.4, 302.1, c.box325 || totalExpenses);
+    drawMoney(p3, font, 484, 269.9, c.useSimplified ? c.box326 : profit);
+    if (c.box322) drawMoney(p3, font, 390.6, 480, c.box322); // 3.22 approx
+    if (c.box323) drawMoney(p3, font, 497.7, 480, c.box323); // 3.23 approx
   }
 
-  // —— Page 4 — detailed P&L when turnover ≥ £90k ——
+  // —— Page 4 — detailed P&L when not on simplified path ——
   const p4 = all[3];
   if (p4 && useDetailed) {
     // Approximate HMRC money columns measured from 2026 stationery.
-    drawMoney(p4, font, 497.7, 692.1, input.draft.turnover); // 3.29 turnover
-    if (input.draft.otherIncome) {
-      drawMoney(p4, font, 497.7, 551, input.draft.otherIncome); // 3.50 other income
+    drawMoney(p4, font, 497.7, 692.1, d.box329); // 3.29 turnover
+    if (d.box350) {
+      drawMoney(p4, font, 497.7, 551, d.box350); // 3.50 other income
     }
-    drawMoney(p4, font, 390.6, 658.8, input.draft.costOfGoods); // 3.46 cost of sales
-    drawMoney(p4, font, 390.6, 531.9, input.draft.staffCosts); // 3.51 employee
-    drawMoney(p4, font, 390.6, 510.9, input.draft.premisesCosts); // 3.52 premises
-    drawMoney(p4, font, 390.6, 279.9, input.draft.otherExpenses); // 3.63 other
-    drawMoney(p4, font, 390.6, 256.3, totalExpenses); // 3.64 total
-    drawMoney(p4, font, 497.6, 228, profit); // 3.65 net
+    drawMoney(p4, font, 390.6, 658.8, d.box346); // 3.46 cost of sales
+    drawMoney(p4, font, 390.6, 638, d.box347); // 3.47 CIS
+    drawMoney(p4, font, 390.6, 618, d.box348); // 3.48 other direct
+    drawMoney(p4, font, 390.6, 531.9, d.box351); // 3.51 employee
+    drawMoney(p4, font, 390.6, 510.9, d.box352); // 3.52 premises
+    drawMoney(p4, font, 390.6, 490, d.box353); // 3.53 repairs
+    drawMoney(p4, font, 390.6, 470, d.box354); // 3.54 admin
+    drawMoney(p4, font, 390.6, 450, d.box355); // 3.55 motor
+    drawMoney(p4, font, 390.6, 430, d.box356); // 3.56 travel
+    drawMoney(p4, font, 390.6, 410, d.box357); // 3.57 advertising
+    drawMoney(p4, font, 390.6, 390, d.box358); // 3.58 legal
+    drawMoney(p4, font, 390.6, 370, d.box359); // 3.59 bad debts
+    drawMoney(p4, font, 390.6, 350, d.box360); // 3.60 interest
+    drawMoney(p4, font, 390.6, 330, d.box361); // 3.61 finance
+    drawMoney(p4, font, 390.6, 310, d.box362); // 3.62 depreciation
+    drawMoney(p4, font, 390.6, 279.9, d.box363); // 3.63 other
+    drawMoney(p4, font, 390.6, 256.3, c.box364); // 3.64 total
+    drawMoney(p4, font, 497.6, 228, c.box365); // 3.65 net
+    drawMoney(p4, font, 497.6, 180, c.box366); // 3.66 disallowable
+    drawMoney(p4, font, 497.6, 160, d.box367); // 3.67
+    drawMoney(p4, font, 497.6, 140, c.box373); // 3.73
   }
 
   // —— Page 5 — taxable profit ——
   const p5 = all[4];
   if (p5) {
-    drawMoney(p5, font, 389.6, 733.3, profit); // 3.83
+    if (c.box383) drawMoney(p5, font, 389.6, 733.3, c.box383); // 3.83
+    if (c.box384) drawMoney(p5, font, 389.6, 710, c.box384); // 3.84 approx
   }
 
   // —— Pages 6–7 — partnership statement (short) ——
   const p6 = all[5];
   if (p6) {
-    if (input.draft.booksFrom) {
-      drawDateBoxes(p6, font, 154, 532, input.draft.booksFrom);
+    if (d.booksFrom) {
+      drawDateBoxes(p6, font, 154, 532, d.booksFrom);
     }
-    if (input.draft.booksTo) {
-      drawDateBoxes(p6, font, 154, 508, input.draft.booksTo);
+    if (d.booksTo) {
+      drawDateBoxes(p6, font, 154, 508, d.booksTo);
     }
-    drawLine(p6, font, 154, 473, input.draft.tradeDescription || "Trade", 8);
+    drawLine(p6, font, 154, 473, d.tradeDescription || "Trade", 8);
     // Totals column — box 11 profit
     drawMoney(p6, font, 257, 302.7, profit);
 
-    const partner0 = input.calculation.partnerShares[0];
+    const partner0 = c.partnerShares[0];
     if (partner0) {
       drawLine(p6, font, 349, 500, partner0.name, 9);
       if (partner0.nino) drawLine(p6, font, 420, 406, partner0.nino, 8);
@@ -323,7 +343,7 @@ export async function buildSa800Pdf(input: {
 
   const p7 = all[6];
   if (p7) {
-    const partners = input.calculation.partnerShares.slice(1, 3);
+    const partners = c.partnerShares.slice(1, 3);
     const columns = [
       { nameX: 64, nameY: 500, ninoX: 149, ninoY: 408, moneyX: 95, moneyY: 302 },
       {
@@ -411,9 +431,10 @@ export async function buildSa800SummaryPdf(input: {
   );
   y -= 8;
   line("Income and expenses", { bold: true, size: 13 });
-  line(`Turnover: ${money(input.draft.turnover)}`);
-  line(`Other income: ${money(input.draft.otherIncome)}`);
+  line(`Turnover: ${money(input.draft.box329 || input.draft.box324)}`);
+  line(`Other income: ${money(input.draft.box350)}`);
   line(`Expenses: ${money(input.calculation.totalExpenses)}`);
+  line(`Taxable profit (3.83): ${money(input.calculation.box383)}`);
   line(
     `Profit for allocation: ${money(input.calculation.profitBeforeAllocation)}`,
     { bold: true },

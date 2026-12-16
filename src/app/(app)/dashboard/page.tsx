@@ -86,6 +86,8 @@ export default async function DashboardPage() {
   const peers = clients.map((c) => ({ id: c.id, name: c.name }));
   const unlocked = new Set(entitlements.modules);
   const railLinks = buildRailLinks();
+  // Desk cards use data already on the client row — no per-client VAT/CT/PAYE
+  // return fetches (those N+1 round-trips made local nav multi-second).
   const saDesk = await loadSaDeskRows(clients);
   /** People for SA — never count limited company entities as SA clients. */
   const saPeopleCount =
@@ -96,91 +98,48 @@ export default async function DashboardPage() {
   const vatClients = clients.filter((c) => c.isVatRegistered);
   const ltdClients = clients.filter((c) => c.type === "limited_company");
 
-  const { listPayrollClientSummaries } = await import(
-    "@/server/actions/payroll"
-  );
-  const payrollSummaries = await listPayrollClientSummaries(
-    payeClients.map((c) => c.id),
-  ).catch(() => ({} as Record<string, never>));
-  const payrollItems: PayrollClientListItem[] = payeClients.map((c) => {
-    const summary = (
-      payrollSummaries as Record<
-        string,
-        ReturnType<typeof derivePayrollClientSummary> & { employeeCount: number }
-      >
-    )[c.id];
+  const payrollItems: PayrollClientListItem[] = payeClients.map((c) => ({
+    id: c.id,
+    slug: clientSlugFor({ id: c.id, name: c.name }, peers),
+    name: c.name,
+    type: c.type as PayrollClientListItem["type"],
+    accountsOfficeRef: c.accountsOfficeRef,
+    payeRef: c.payeRef,
+    employeeCount: 0,
+    payroll: derivePayrollClientSummary([], []),
+  }));
+
+  const vatItems: VatClientListItem[] = vatClients.map((c) => ({
+    id: c.id,
+    slug: clientSlugFor({ id: c.id, name: c.name }, peers),
+    name: c.name,
+    type: c.type as VatClientListItem["type"],
+    vrn: c.vrn,
+    vat: deriveVatClientSummary({
+      returns: [],
+      workStage: normalizeWorkStage(c.deskProfile?.workStage),
+      workLog: c.deskProfile?.workLog ?? null,
+      portal: c.deskProfile?.portal ?? null,
+    }),
+  }));
+
+  const ctItems: CtClientListItem[] = ltdClients.map((c) => {
+    const ch =
+      ("companiesHouse" in c
+        ? (c.companiesHouse as ClientCompaniesHouseSnapshot | null)
+        : null) ?? null;
     return {
       id: c.id,
       slug: clientSlugFor({ id: c.id, name: c.name }, peers),
       name: c.name,
-      type: c.type as PayrollClientListItem["type"],
-      accountsOfficeRef: c.accountsOfficeRef,
-      payeRef: c.payeRef,
-      employeeCount: summary?.employeeCount ?? 0,
-      payroll: summary ?? derivePayrollClientSummary([], []),
+      utr: c.utr,
+      ct: deriveCtClientSummary({
+        returns: [],
+        workStage: normalizeWorkStage(c.deskProfile?.workStage),
+        companiesHouse: ch,
+      }),
     };
   });
-
-  const { listVatReturns } = await import("@/server/actions/vat");
-  const vatItems: VatClientListItem[] = await Promise.all(
-    vatClients.map(async (c) => {
-      const returns = await listVatReturns(c.id).catch(() => []);
-      return {
-        id: c.id,
-        slug: clientSlugFor({ id: c.id, name: c.name }, peers),
-        name: c.name,
-        type: c.type as VatClientListItem["type"],
-        vrn: c.vrn,
-        vat: deriveVatClientSummary({
-          returns: returns.map((r) => ({
-            status: String(r.status ?? ""),
-            periodKey: String(r.periodKey ?? ""),
-            periodEnd:
-              "periodEnd" in r && typeof r.periodEnd === "string"
-                ? r.periodEnd
-                : null,
-            submittedAt:
-              "submittedAt" in r
-                ? (r.submittedAt as string | Date | null)
-                : null,
-          })),
-          workStage: normalizeWorkStage(c.deskProfile?.workStage),
-          workLog: c.deskProfile?.workLog ?? null,
-          portal: c.deskProfile?.portal ?? null,
-        }),
-      };
-    }),
-  );
-
-  const { listCt600Returns } = await import("@/server/actions/ct600");
-  const ctItems: CtClientListItem[] = await Promise.all(
-    ltdClients.map(async (c) => {
-      const returns = await listCt600Returns(c.id).catch(() => []);
-      const ch =
-        ("companiesHouse" in c
-          ? (c.companiesHouse as ClientCompaniesHouseSnapshot | null)
-          : null) ?? null;
-      return {
-        id: c.id,
-        slug: clientSlugFor({ id: c.id, name: c.name }, peers),
-        name: c.name,
-        utr: c.utr,
-        ct: deriveCtClientSummary({
-          returns: returns.map((r) => ({
-            status: String(r.status ?? ""),
-            periodStart: String(r.periodStart ?? ""),
-            periodEnd: String(r.periodEnd ?? ""),
-            submittedAt:
-              "submittedAt" in r
-                ? (r.submittedAt as string | Date | null)
-                : null,
-          })),
-          workStage: normalizeWorkStage(c.deskProfile?.workStage),
-          companiesHouse: ch,
-        }),
-      };
-    }),
-  );
 
   const stats = [
     {

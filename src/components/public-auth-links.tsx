@@ -2,40 +2,45 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/env";
 import { PendingLink } from "@/components/pending-link";
 
 /**
  * Public header auth links — show desk link when signed in instead of always Sign in.
+ * Prefer server `signedIn` when provided. Client probe hits a cookie-aware API and
+ * must never construct a browser Supabase client (auto-refresh can sign the desk out).
  */
 export function PublicAuthLinks({
   signInClass,
   signUpClass,
   deskClass,
   dark = false,
+  signedIn: signedInProp,
 }: {
   signInClass: string;
   signUpClass: string;
   deskClass?: string;
   dark?: boolean;
+  /** Server-known session — skip client probe when set. */
+  signedIn?: boolean | null;
 }) {
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [signedIn, setSignedIn] = useState<boolean | null>(
+    typeof signedInProp === "boolean" ? signedInProp : null,
+  );
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) {
-      setSignedIn(false);
+    if (typeof signedInProp === "boolean") {
+      setSignedIn(signedInProp);
       return;
     }
     let cancelled = false;
     void (async () => {
       try {
-        const supabase = createClient();
-        // UI-only check — getSession reads cookies locally and avoids Auth rate limits.
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (!cancelled) setSignedIn(Boolean(session?.user));
+        const res = await fetch("/api/auth/session-status", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const data = (await res.json()) as { signedIn?: boolean };
+        if (!cancelled) setSignedIn(Boolean(data.signedIn));
       } catch {
         if (!cancelled) setSignedIn(false);
       }
@@ -43,10 +48,9 @@ export function PublicAuthLinks({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [signedInProp]);
 
   if (signedIn === null) {
-    // Avoid flashing Sign up while we check the session (esp. mobile header).
     return (
       <span
         className={`inline-block h-9 w-20 animate-pulse rounded-lg ${

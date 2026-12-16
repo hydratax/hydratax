@@ -138,9 +138,8 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
       <div>
         <h2 className="display text-2xl text-ink">Two-factor authentication</h2>
         <p className="mt-1 text-sm text-ink-soft">
-          Prefer an authenticator app (Google Authenticator, Authy, 1Password) —
-          free, no SMS. Email codes are also free via Resend. SMS is optional and
-          billed per text.
+          Prefer an authenticator app. Email codes are also available. SMS is
+          optional.
         </p>
       </div>
 
@@ -176,13 +175,13 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
                   {
                     id: "email" as const,
                     title: "Alternative email",
-                    blurb: "Code emailed (uses Resend)",
+                    blurb: "Code emailed to an alternative address",
                   },
                   {
                     id: "phone" as const,
                     title: "Mobile (SMS)",
                     blurb: initial.smsAvailable
-                      ? "Twilio SMS — per-message cost"
+                      ? "Text message to your mobile"
                       : "Not configured (use app or email)",
                     disabled: !initial.smsAvailable,
                   },

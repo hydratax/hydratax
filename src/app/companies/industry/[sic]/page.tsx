@@ -13,6 +13,7 @@ import {
 } from "@/lib/company-directory";
 import { siteUrl } from "@/lib/site";
 import { isCompaniesHouseApiConfigured } from "@/server/companies-house/api";
+import { isDirectoryDbAvailable } from "@/server/companies-house/directory-db";
 import { listCompaniesForHub } from "@/server/companies-house/similar-companies";
 
 export const revalidate = 86_400;
@@ -65,7 +66,12 @@ export default async function IndustryHubPage({
   const { sic: raw } = await params;
   const query = await searchParams;
   const sic = raw.replace(/\D/g, "").slice(0, 5);
-  if (sic.length < 4 || !isCompaniesHouseApiConfigured()) notFound();
+  if (
+    sic.length < 4 ||
+    (!isCompaniesHouseApiConfigured() && !isDirectoryDbAvailable())
+  ) {
+    notFound();
+  }
 
   const place = resolveLocationFilter(query.location);
   const label = shortSicLabel(sic);
@@ -73,7 +79,7 @@ export default async function IndustryHubPage({
   const companies = await listCompaniesForHub({
     sicCode: sic,
     location: place ?? undefined,
-    size: 48,
+    size: 24,
   });
 
   return (
