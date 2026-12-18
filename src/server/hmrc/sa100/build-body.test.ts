@@ -149,6 +149,47 @@ describe("SA100 MTR body (official RIM 25-26)", () => {
     expect(body).toContain("<SA102>");
     expect(body).toContain("<SA103S>");
     expect(body).toContain("<SA105>");
+    // ChRIS 6067/6178: SSE21/22 → SSE28 → SSE31 chain.
+    expect(body).toMatch(
+      /<NetProfitOrLoss>10000\.00<\/NetProfitOrLoss>/,
+    );
+    expect(body).toMatch(
+      /<NetBusinessProfitForTax>10000\.00<\/NetBusinessProfitForTax>/,
+    );
+    expect(body).toMatch(
+      /<TotalTaxableBusinessProfits>10000\.00<\/TotalTaxableBusinessProfits>/,
+    );
+    expect(body).toContain("<Sender>Individual</Sender>");
+    expect(xsdValidate(body, "2025-26")).toBe("VALID");
+  });
+
+  it("fills SA103S SSE28/SSE31 after capital allowances (ChRIS 6067/6178)", () => {
+    const draft = emptySa100Draft({
+      taxYear: "2025-26",
+      utr: "1234567890",
+      nino: "AB123456C",
+      dateOfBirth: "1980-01-01",
+      declarationName: "Test Taxpayer",
+      declarationAccepted: true,
+      hasSelfEmployment: true,
+      seDescription: "Trade",
+      seTurnover: 12180,
+      seExpenses: 0,
+      seCapitalAllowances: 500,
+      seCashBasis: true,
+    });
+    const body = buildSa100BodyInner({
+      draft,
+      taxpayerName: "Test Taxpayer",
+    });
+    expect(body).toMatch(/<NetProfitOrLoss>12180\.00<\/NetProfitOrLoss>/);
+    expect(body).toContain("<OtherCapitalAllowances>500.00</OtherCapitalAllowances>");
+    expect(body).toMatch(
+      /<NetBusinessProfitForTax>11680\.00<\/NetBusinessProfitForTax>/,
+    );
+    expect(body).toMatch(
+      /<TotalTaxableBusinessProfits>11680\.00<\/TotalTaxableBusinessProfits>/,
+    );
     expect(xsdValidate(body, "2025-26")).toBe("VALID");
   });
 

@@ -418,7 +418,13 @@ export function SaTaxYearActionsMenu({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`Actions for ${ctx.taxYearLabel}`}
+        onMouseDown={(e) => {
+          // Keep the parent <details> from toggling when opening Actions.
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         onClick={(e) => {
+          e.preventDefault();
           e.stopPropagation();
           setOpen(true);
         }}

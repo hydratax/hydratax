@@ -51,6 +51,13 @@ function gbp(n: number) {
   }).format(n);
 }
 
+/** Local calendar day as yyyy-mm-dd (not UTC — avoids wrong UK date near midnight). */
+function todayIsoLocal() {
+  const n = new Date();
+  const p = (x: number) => String(x).padStart(2, "0");
+  return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+}
+
 function L({
   label,
   box,
@@ -431,7 +438,7 @@ export function Sa100Wizard({
     void companyName;
     // Prefill TR8 date with today when empty.
     if (!base.declarationDate.trim()) {
-      base.declarationDate = new Date().toISOString().slice(0, 10);
+      base.declarationDate = todayIsoLocal();
     }
     return base;
   });
@@ -475,6 +482,17 @@ export function Sa100Wizard({
     setDraft((d) => emptySa100Draft({ ...d, ...p }));
   const step = STEPS[i]!;
   const last = i === STEPS.length - 1;
+
+  // Signing date should be the day they declare — refresh stale saved dates
+  // (e.g. draft prepared weeks earlier still showing 16/11/2026).
+  useEffect(() => {
+    if (step !== "finish" && step !== "preview") return;
+    const today = todayIsoLocal();
+    setDraft((d) => {
+      if (d.declarationDate.trim() === today) return d;
+      return emptySa100Draft({ ...d, declarationDate: today });
+    });
+  }, [step]);
 
   function clearFieldError(key: string) {
     setFieldErrors((prev) => {
@@ -594,9 +612,7 @@ export function Sa100Wizard({
     const toSave = emptySa100Draft({
       ...draft,
       wizardStep: nextStep,
-      declarationDate:
-        draft.declarationDate.trim() ||
-        new Date().toISOString().slice(0, 10),
+      declarationDate: draft.declarationDate.trim() || todayIsoLocal(),
     });
     // Move to the next step immediately; desk save runs without blocking UI.
     if (opts?.advance) {
@@ -2169,12 +2185,14 @@ export function Sa100Wizard({
                 if (readOnly) return;
                 start(async () => {
                   try {
+                    // PDFs already exist from "Return prepared" — skip rebuild so
+                    // submit reaches HMRC before the serverless timeout.
                     const saved = await saveSa100Draft({
                       clientId,
                       draft,
                       taxpayerId,
                       amendmentIndex,
-                      skipPdfs: false,
+                      skipPdfs: true,
                     });
                     setReturnId(saved.id);
                     const res = await submitSa100Return({

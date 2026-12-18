@@ -83,9 +83,11 @@ export function AbbrInfo({
 
   const label = `About ${code}: ${entry.title}`;
 
+  // Named group so parent `.group` panels (tax-year cards, etc.) do not open
+  // every ⓘ tooltip when the row / dropdown is hovered.
   return (
     <span
-      className={`abbr-info group relative inline-flex align-middle ${className}`}
+      className={`abbr-info group/abbr relative inline-flex align-middle ${className}`}
     >
       <span
         tabIndex={0}
@@ -126,7 +128,7 @@ export function AbbrInfo({
       </span>
       <span
         role="tooltip"
-        className="pointer-events-none absolute bottom-[calc(100%+0.35rem)] left-1/2 z-50 w-56 -translate-x-1/2 rounded-lg border border-line/80 bg-white px-2.5 py-2 text-left text-[11px] font-normal leading-snug text-ink opacity-0 shadow-[0_12px_28px_-16px_rgba(15,40,45,0.45)] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        className="pointer-events-none absolute bottom-[calc(100%+0.35rem)] left-1/2 z-50 w-56 -translate-x-1/2 rounded-lg border border-line/80 bg-white px-2.5 py-2 text-left text-[11px] font-normal leading-snug text-ink opacity-0 shadow-[0_12px_28px_-16px_rgba(15,40,45,0.45)] transition-opacity duration-150 group-hover/abbr:opacity-100 group-focus-within/abbr:opacity-100"
       >
         <span className="block font-semibold text-ink">{entry.title}</span>
         <span className="mt-0.5 block text-ink-soft">{entry.blurb}</span>

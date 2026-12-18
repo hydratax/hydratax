@@ -174,6 +174,48 @@ function buildSa103(d: Sa100Draft, taxpayerName: string, profit: number): string
       ${!d.seCashBasis ? `<ElectionToOptOutOfCashBasis>${yes()}</ElectionToOptOutOfCashBasis>` : ""}
     </BusinessDetails>`;
     const expenses = d.seExpenses;
+    // ChRIS SSE21/22 = turnover + other income − expenses (before CA / trading allowance).
+    const netProfitOrLoss = d.seTurnover + d.seOtherBusinessIncome - expenses;
+    const caTotal = (() => {
+      const detail = seCapitalAllowancesBreakdownTotal(d);
+      return detail > 0 ? detail : d.seCapitalAllowances;
+    })();
+    // SSE28 = (SSE21/22 + SSE26 + SSE27) − (SSE10.1 + capital allowance boxes).
+    const netBusinessProfitForTax = Math.max(
+      0,
+      netProfitOrLoss +
+        d.seBalancingCharges +
+        d.seGoodsOwnUse -
+        d.seTradingAllowance -
+        caTotal,
+    );
+    // SSE31 = (SSE28 + SSE30) − SSE29. SSE29/SSE30 not collected on the desk yet.
+    const totalTaxableBusinessProfits = netBusinessProfitForTax;
+    const netBusinessLossForTax = Math.max(
+      0,
+      caTotal +
+        d.seTradingAllowance -
+        (netProfitOrLoss + d.seBalancingCharges + d.seGoodsOwnUse),
+    );
+    // SA103S has no TotalCapitalAllowances — map desk total into the named boxes.
+    const namedCa =
+      d.seAia + d.seZeroEmissionCar + d.seSba + d.seFreeportSba;
+    const otherCapitalAllowances =
+      namedCa > 0 ? Math.max(0, caTotal - namedCa) : caTotal;
+    const capitalAllowancesXml =
+      caTotal > 0 || d.seBalancingCharges > 0
+        ? `<CapitalAllowances>
+        ${moneyNZ("AnnualInvestmentAllowance", d.seAia)}
+        ${moneyNZ("ZeroEmissionCarAllowance", d.seZeroEmissionCar)}
+        ${moneyNZ("OtherCapitalAllowances", otherCapitalAllowances)}
+        ${moneyNZ("TheStructuresAndBuildingsAllowance", d.seSba)}
+        ${moneyNZ(
+          "FreeportAndInvestmentZonesStructuresAndBuildingsAllowance",
+          d.seFreeportSba,
+        )}
+        ${moneyNZ("TotalBalancingCharges", d.seBalancingCharges)}
+      </CapitalAllowances>`
+        : "";
     return `<SA103S>
       ${detailsS}
       ${income}
@@ -184,16 +226,34 @@ function buildSa103(d: Sa100Draft, taxpayerName: string, profit: number): string
       </AllowableBusinessExpenses>`
           : ""
       }
-      ${moneyAllowZero("NetProfitOrLoss", profit)}
+      ${moneyAllowZero("NetProfitOrLoss", netProfitOrLoss)}
+      ${capitalAllowancesXml}
       ${
-        d.seCapitalAllowances > 0
-          ? `<CapitalAllowances>
-        ${moneyNZ("TotalCapitalAllowances", d.seCapitalAllowances)}
-      </CapitalAllowances>`
+        netBusinessProfitForTax > 0 || d.seGoodsOwnUse > 0
+          ? `<TaxableProfits>
+        ${moneyNZ("OwnGoodsAndServices", d.seGoodsOwnUse)}
+        ${
+          netBusinessProfitForTax > 0
+            ? moneyAllowZero("NetBusinessProfitForTax", netBusinessProfitForTax)
+            : ""
+        }
+      </TaxableProfits>`
           : ""
       }
       <ProfitsLossesNICsAndCIS>
-        ${moneyAllowZero("TotalTaxableBusinessProfits", Math.max(0, profit))}
+        ${
+          totalTaxableBusinessProfits > 0
+            ? moneyAllowZero(
+                "TotalTaxableBusinessProfits",
+                totalTaxableBusinessProfits,
+              )
+            : ""
+        }
+        ${
+          netBusinessLossForTax > 0 && totalTaxableBusinessProfits <= 0
+            ? moneyAllowZero("NetBusinessLossForTax", netBusinessLossForTax)
+            : ""
+        }
         ${moneyNZ("SubContractorsTaxDeduction", d.seCisDeductions + d.seTaxTakenOff)}
       </ProfitsLossesNICsAndCIS>
     </SA103S>`;
@@ -401,7 +461,7 @@ export function buildSa100BodyInner(opts: {
     </Keys>
     <PeriodEnd>${escapeXml(periodEnd)}</PeriodEnd>
     <DefaultCurrency>GBP</DefaultCurrency>
-    <Sender>Agent</Sender>
+    <Sender>Individual</Sender>
   </IRheader>
   <MTR>
     ${sa100}

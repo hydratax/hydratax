@@ -19,17 +19,31 @@ function pollUrlFromSubmit(submitUrl: string): string {
   return submitUrl.replace(/\/submission\/?$/i, "/poll");
 }
 
-async function postXml(url: string, xml: string) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "text/xml; charset=UTF-8",
-      Accept: "application/xml, text/xml, */*",
-    },
-    body: xml,
-  });
-  const text = await res.text();
-  return { status: res.status, text, ok: res.ok };
+async function postXml(url: string, xml: string, timeoutMs = 25_000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/xml; charset=UTF-8",
+        Accept: "application/xml, text/xml, */*",
+      },
+      body: xml,
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    return { status: res.status, text, ok: res.ok };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(
+        "HMRC did not respond in time. Wait a moment and try Submit again.",
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function buildSaPollXml(opts: {
@@ -115,13 +129,15 @@ async function submitAndPollSa100Xml(opts: {
     gatewayTest,
   });
 
+  // Cap poll wait so Netlify functions return before the platform kills them
+  // (long hangs left the desk stuck on "Submitting…").
   await new Promise((r) => setTimeout(r, 2_000));
-  let poll = await postXml(pollEndpoint, pollXml);
-  for (let i = 0; i < 8; i++) {
+  let poll = await postXml(pollEndpoint, pollXml, 20_000);
+  for (let i = 0; i < 4; i++) {
     const q = extractXmlTag("Qualifier", poll.text);
     if (q !== "acknowledgement") break;
-    await new Promise((r) => setTimeout(r, 3_000));
-    poll = await postXml(pollEndpoint, pollXml);
+    await new Promise((r) => setTimeout(r, 2_500));
+    poll = await postXml(pollEndpoint, pollXml, 20_000);
   }
 
   const finalQualifier = extractXmlTag("Qualifier", poll.text);
