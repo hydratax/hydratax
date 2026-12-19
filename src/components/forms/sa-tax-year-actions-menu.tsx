@@ -24,6 +24,8 @@ export type SaTaxYearActionsContext = {
   canAmend?: boolean;
   /** Already at AR5 */
   amendDisabledReason?: string | null;
+  /** Hide manual PDF upload once HMRC (or desk) has a filed return */
+  hideUpload?: boolean;
 };
 
 function defaultSaSubject(clientName: string, taxYear: string) {
@@ -255,7 +257,7 @@ export function SaTaxYearActionsMenu({
                         );
                       }}
                       title="View SA100"
-                      blurb="Open the drafted return in the browser (no password)."
+                      blurb="Open the return PDF in the browser."
                     />
                     <ActionButton
                       disabled={pending}
@@ -268,28 +270,32 @@ export function SaTaxYearActionsMenu({
                         );
                       }}
                       title="View SA302"
-                      blurb="Open the tax calculation in the browser (no password)."
+                      blurb="Open the tax calculation PDF in the browser."
                     />
                   </>
                 ) : null}
-                <ActionButton
-                  disabled={pending}
-                  onClick={() => {
-                    setOpen(false);
-                    onUploadSa100();
-                  }}
-                  title="Upload SA100"
-                  blurb="Attach the filed Self Assessment return PDF."
-                />
-                <ActionButton
-                  disabled={pending}
-                  onClick={() => {
-                    setOpen(false);
-                    onUploadSa302();
-                  }}
-                  title="Upload SA302"
-                  blurb="Attach the tax calculation PDF."
-                />
+                {!ctx.hideUpload ? (
+                  <>
+                    <ActionButton
+                      disabled={pending}
+                      onClick={() => {
+                        setOpen(false);
+                        onUploadSa100();
+                      }}
+                      title="Upload SA100"
+                      blurb="Attach the filed Self Assessment return PDF."
+                    />
+                    <ActionButton
+                      disabled={pending}
+                      onClick={() => {
+                        setOpen(false);
+                        onUploadSa302();
+                      }}
+                      title="Upload SA302"
+                      blurb="Attach the tax calculation PDF."
+                    />
+                  </>
+                ) : null}
                 {whatsappReady && canEmail ? (
                   <ActionButton
                     disabled={pending}

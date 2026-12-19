@@ -306,6 +306,9 @@ export default async function SelfAssessmentPage({
               id: r.id,
               taxYear: r.taxYear,
               status: r.status,
+              locked: r.locked,
+              amendmentIndex: r.amendmentIndex,
+              hmrcCorrelationId: r.hmrcCorrelationId,
             }))}
             filedDocs={saFiledDocs}
             clientId={saClientId}
@@ -315,33 +318,62 @@ export default async function SelfAssessmentPage({
             identifiersReady={saIdentifiersComplete(selected)}
             identifiersMissing={saIdentifiersMissing(selected)}
           >
-            <Sa100Wizard
-              key={`${selected.id}-sa100-${activeYear}-${sa100Draft?.id ?? "new"}`}
-              clientId={saClientId}
-              clientName={selected.fullName}
-              contactEmail={selected.email || client.contactEmail || null}
-              utr={selected.utr}
-              nino={selected.nino}
-              taxpayerId={selected.id}
-              companyName={isLimited ? client.name : null}
-              taxYear={activeYear}
-              initialReturnId={sa100Draft?.id ?? null}
-              initial={{
-                ...(sa100Draft
-                  ? accumulated
-                  : blankStart || !accumulated
-                    ? {
-                        taxYear: activeYear,
-                        utr: selected.utr,
-                        nino: selected.nino,
-                      }
-                    : accumulated),
-                phone: selected.phone || accumulated?.phone || "",
-                email: selected.email || "",
-                dateOfBirth:
-                  selected.dateOfBirth || accumulated?.dateOfBirth || "",
-              }}
-            />
+            {sa100Draft ||
+            !sa100Returns.some(
+              (r) =>
+                r.taxYear === activeYear &&
+                (r.status === "submitted" || r.status === "accepted"),
+            ) ? (
+              <Sa100Wizard
+                key={`${selected.id}-sa100-${activeYear}-${sa100Draft?.id ?? "new"}`}
+                clientId={saClientId}
+                clientName={selected.fullName}
+                contactEmail={selected.email || client.contactEmail || null}
+                utr={selected.utr}
+                nino={selected.nino}
+                taxpayerId={selected.id}
+                companyName={isLimited ? client.name : null}
+                taxYear={activeYear}
+                initialReturnId={sa100Draft?.id ?? null}
+                initial={{
+                  ...(sa100Draft
+                    ? accumulated
+                    : blankStart || !accumulated
+                      ? {
+                          taxYear: activeYear,
+                          utr: selected.utr,
+                          nino: selected.nino,
+                        }
+                      : accumulated),
+                  phone: selected.phone || accumulated?.phone || "",
+                  email: selected.email || "",
+                  dateOfBirth:
+                    selected.dateOfBirth || accumulated?.dateOfBirth || "",
+                }}
+              />
+            ) : (
+              <div className="panel p-4 text-sm text-ink-soft">
+                This tax year is submitted. Use Amend Return for a new copy, or
+                View SA100 / SA302 from the year actions menu.
+                {sa100Returns.find(
+                  (r) =>
+                    r.taxYear === activeYear &&
+                    (r.status === "submitted" || r.status === "accepted"),
+                )?.hmrcCorrelationId ? (
+                  <p className="mt-2 figures font-semibold text-ink">
+                    Submission number{" "}
+                    {
+                      sa100Returns.find(
+                        (r) =>
+                          r.taxYear === activeYear &&
+                          (r.status === "submitted" ||
+                            r.status === "accepted"),
+                      )?.hmrcCorrelationId
+                    }
+                  </p>
+                ) : null}
+              </div>
+            )}
           </SaTaxYearWorkspace>
 
           {/* Hide books / MTD while the SA100 for a chosen tax year is open. */}

@@ -32,12 +32,6 @@ const FILTER_DEFAULTS = [
   { id: "paid", label: "Paid" },
 ] as const;
 
-const MAP_OPTIONS = [
-  { id: "due", label: "Due" },
-  { id: "sent", label: "Sent" },
-  { id: "paid", label: "Paid" },
-];
-
 function matchesSearch(client: InvoiceClientListItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -103,7 +97,7 @@ export function InvoiceClientsList({
         prefs={filterPrefs.prefs}
         selectedId={filterId}
         counts={counts}
-        mapOptions={MAP_OPTIONS}
+        allowCustom={false}
         onSelect={setFilterId}
         onSetColor={filterPrefs.setColor}
         onSetLabel={filterPrefs.setLabel}

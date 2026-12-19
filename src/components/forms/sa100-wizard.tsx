@@ -449,6 +449,8 @@ export function Sa100Wizard({
     ),
   );
   const [pending, start] = useTransition();
+  /** Distinguishes Save vs Submit so both buttons do not say “Saving…/Submitting…”. */
+  const [busyKind, setBusyKind] = useState<"save" | "submit" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [returnId, setReturnId] = useState<string | null>(
@@ -635,6 +637,7 @@ export function Sa100Wizard({
       return;
     }
     if (readOnly) return;
+    setBusyKind("save");
     start(async () => {
       try {
         const saved = await saveSa100Draft({
@@ -651,6 +654,8 @@ export function Sa100Wizard({
         router.refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Save failed");
+      } finally {
+        setBusyKind(null);
       }
     });
   }
@@ -2134,7 +2139,7 @@ export function Sa100Wizard({
               })
             }
           >
-            {pending ? "Saving…" : "Save draft"}
+            {busyKind === "save" ? "Saving…" : "Save draft"}
           </button>
           {!last ? (
             <button
@@ -2183,6 +2188,7 @@ export function Sa100Wizard({
                   return;
                 }
                 if (readOnly) return;
+                setBusyKind("submit");
                 start(async () => {
                   try {
                     // PDFs already exist from "Return prepared" — skip rebuild so
@@ -2214,17 +2220,26 @@ export function Sa100Wizard({
                       setRememberPassword(false);
                     }
                     setGgPassword("");
-                    setOk(`Submitted to HMRC · ${res.correlationId}`);
+                    setOk(
+                      `Submitted to HMRC · Submission number ${res.correlationId}`,
+                    );
+                    // Drop ?year= so the desk shows the locked year card, not an empty wizard.
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete("year");
+                    url.searchParams.delete("ar");
+                    router.replace(url.pathname + url.search);
                     router.refresh();
                   } catch (e) {
                     setError(
                       e instanceof Error ? e.message : "Submit failed",
                     );
+                  } finally {
+                    setBusyKind(null);
                   }
                 });
               }}
             >
-              {pending ? "Submitting…" : "Submit"}
+              {busyKind === "submit" ? "Submitting…" : "Submit"}
             </button>
           )}
         </div>

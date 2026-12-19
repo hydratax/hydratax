@@ -531,7 +531,6 @@ export async function buildSa302Pdf(
   const right = width - margin; // running totals / tax charged
   const grey = rgb(0.88, 0.88, 0.88);
   const black = rgb(0, 0, 0);
-  const red = rgb(0.82, 0.05, 0.05);
   const size = 9;
   const rowGap = 15;
   const sectionGap = 22;
@@ -600,17 +599,24 @@ export async function buildSa302Pdf(
     });
   };
 
-  // Red IRmark — only when submitted (sample shows it after filing).
-  const submitted =
-    meta.status === "submitted" || meta.status === "accepted";
+  // Submission number at the very top (same idea as commercial SA software).
   const ref = meta.submissionRef?.trim();
-  if (submitted && ref) {
-    text(`HMRC IRmark: ${ref}`, 0, y, {
-      size: 9,
-      center: true,
-      color: red,
+  if (ref) {
+    page.drawRectangle({
+      x: left,
+      y: y - 4,
+      width: width - margin * 2,
+      height: 22,
+      color: rgb(0.94, 0.98, 0.97),
+      borderColor: rgb(0.06, 0.46, 0.43),
+      borderWidth: 0.8,
     });
-    y -= 22;
+    text(`Submission number: ${ref}`, left + 8, y + 2, {
+      bold: true,
+      size: 10,
+      color: rgb(0.06, 0.35, 0.32),
+    });
+    y -= 28;
   } else {
     y -= 6;
   }

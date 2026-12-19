@@ -566,10 +566,19 @@ export async function listSaFiledDocuments(
 
 export async function getSa100Return(clientId: string, returnId: string) {
   await getClient(clientId);
-  const row = returns().find((r) => r.id === returnId && r.clientId === clientId);
+  // Durable desk_profile first — serverless memory is empty on the next request,
+  // which was 500-ing View SA100 / SA302 after submit.
+  const durable = await loadDurableReturns(clientId);
+  const fromDurable = durable.find((r) => r.id === returnId) ?? null;
+  const row =
+    fromDurable ??
+    returns().find((r) => r.id === returnId && r.clientId === clientId);
   if (!row) throw new Error("Self Assessment return not found");
   if (!row.attachedSupplements) {
     row.attachedSupplements = supplementCodesForDraft(row.draft);
+  }
+  if (fromDurable && !returns().some((r) => r.id === row.id)) {
+    returns().push(row);
   }
   return row;
 }
@@ -990,6 +999,39 @@ export async function submitSa100Return(
   });
 
   if (!hmrc.ok) {
+    const submitEmail = session.email?.trim();
+    if (submitEmail) {
+      try {
+        const { sa100SubmitEmailContent } = await import(
+          "@/server/email/sa100-submit-template"
+        );
+        const { sendTransactionalEmail } = await import(
+          "@/server/email/transactional"
+        );
+        const appUrl = (
+          process.env.NEXT_PUBLIC_APP_URL ?? "https://hydratax.uk"
+        ).replace(/\/$/, "");
+        const content = sa100SubmitEmailContent({
+          taxpayerName: taxpayerName || "Taxpayer",
+          taxYear: draft.taxYear,
+          utr: draft.utr,
+          accepted: false,
+          correlationId: hmrc.correlationId,
+          errorMessage: hmrc.errorMessage,
+          demo: wantDemo,
+          clientId: data.clientId,
+          appUrl,
+        });
+        await sendTransactionalEmail({
+          to: submitEmail,
+          subject: content.subject,
+          text: content.text,
+          html: content.html,
+        });
+      } catch (err) {
+        console.error("[sa100.submit] failure email failed", safeErr(err));
+      }
+    }
     throw new Error(
       hmrc.errorMessage ||
         "HMRC did not accept this Self Assessment return. Check Gateway credentials and return details.",
@@ -1055,10 +1097,46 @@ export async function submitSa100Return(
     await setClientWorkStage({
       clientId: data.clientId,
       stage: "submitted",
-      note: `Self Assessment ${draft.taxYear} submitted`,
+      note: `Self Assessment ${draft.taxYear} submitted · ${correlationId}`,
+      desk: "sa",
     });
   } catch {
     /* best-effort */
+  }
+
+  const submitEmail = session.email?.trim();
+  if (submitEmail) {
+    try {
+      const { sa100SubmitEmailContent } = await import(
+        "@/server/email/sa100-submit-template"
+      );
+      const { sendTransactionalEmail } = await import(
+        "@/server/email/transactional"
+      );
+      const appUrl = (
+        process.env.NEXT_PUBLIC_APP_URL ?? "https://hydratax.uk"
+      ).replace(/\/$/, "");
+      const content = sa100SubmitEmailContent({
+        taxpayerName: taxpayerName || "Taxpayer",
+        taxYear: draft.taxYear,
+        utr: draft.utr,
+        accepted: true,
+        correlationId,
+        demo,
+        clientId: data.clientId,
+        appUrl,
+        amountDue: calculation.amountDue,
+        refundDue: calculation.refundDue,
+      });
+      await sendTransactionalEmail({
+        to: submitEmail,
+        subject: content.subject,
+        text: content.text,
+        html: content.html,
+      });
+    } catch (err) {
+      console.error("[sa100.submit] confirmation email failed", safeErr(err));
+    }
   }
 
   revalidatePath(`/clients/${data.clientId}/self-assessment`);

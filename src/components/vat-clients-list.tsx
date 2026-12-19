@@ -6,17 +6,19 @@ import { DeskFilterBar } from "@/components/desk-filter-bar";
 import { DeskStatusButton } from "@/components/desk-status-button";
 import { useDeskFilterPrefs } from "@/hooks/use-desk-filter-prefs";
 import {
+  activeCustomStatusId,
   cardTintClass,
   chipColorClass,
   colorForMapsTo,
+  customStatusOptions,
   resolveFilterMapsTo,
+  rowMatchesStatusFilter,
 } from "@/lib/desk-filter-prefs";
 import {
   matchesVatFilter,
   vatStatusLabel,
   type VatClientFilter,
   type VatClientSummary,
-  type VatWorkflowStatus,
 } from "@/lib/vat-client-status";
 
 export type VatClientListItem = {
@@ -26,6 +28,8 @@ export type VatClientListItem = {
   type: "sole_trader" | "limited_company" | "partnership";
   vrn: string | null;
   vat: VatClientSummary;
+  /** Practice custom status id (e.g. "Lost client"), if assigned on this desk. */
+  customStatus?: string | null;
 };
 
 const FILTER_DEFAULTS = [
@@ -70,23 +74,39 @@ export function VatClientsList({
       submitted: 0,
       approved: 0,
     };
+    for (const o of customStatusOptions(filterPrefs.prefs)) c[o.id] = 0;
     for (const row of clients) {
+      const custom = activeCustomStatusId(filterPrefs.prefs, row.customStatus);
+      if (custom) {
+        c[custom] += 1;
+        continue;
+      }
       const s = row.vat.status;
       if (s !== "not_started" && s in c) c[s] += 1;
     }
     return c;
-  }, [clients]);
+  }, [clients, filterPrefs.prefs]);
 
   const activeMapsTo = resolveFilterMapsTo(filterPrefs.prefs, filterId);
+  const customOptions = useMemo(
+    () =>
+      customStatusOptions(filterPrefs.prefs)
+        .filter((o) => !o.hidden)
+        .map(({ id, label }) => ({ id, label })),
+    [filterPrefs.prefs],
+  );
 
   const visible = useMemo(
     () =>
       clients.filter(
         (row) =>
-          matchesVatFilter(row.vat, activeMapsTo as VatClientFilter) &&
-          matchesSearch(row, searchQuery),
+          rowMatchesStatusFilter(
+            activeCustomStatusId(filterPrefs.prefs, row.customStatus),
+            activeMapsTo,
+            () => matchesVatFilter(row.vat, activeMapsTo as VatClientFilter),
+          ) && matchesSearch(row, searchQuery),
       ),
-    [clients, activeMapsTo, searchQuery],
+    [clients, activeMapsTo, searchQuery, filterPrefs.prefs],
   );
 
   const searchTrimmed = searchQuery.trim();
@@ -110,7 +130,6 @@ export function VatClientsList({
         prefs={filterPrefs.prefs}
         selectedId={filterId}
         counts={counts}
-        mapOptions={MAP_OPTIONS}
         onSelect={setFilterId}
         onSetColor={filterPrefs.setColor}
         onSetLabel={filterPrefs.setLabel}
@@ -130,8 +149,12 @@ export function VatClientsList({
         )}
         {visible.map((c) => {
           const { vat } = c;
+          const customId = activeCustomStatusId(filterPrefs.prefs, c.customStatus);
+          const customLabel = customId
+            ? customStatusOptions(filterPrefs.prefs).find((o) => o.id === customId)?.label ?? null
+            : null;
           const statusKey =
-            vat.status === "not_started" ? "all" : vat.status;
+            customId ?? (vat.status === "not_started" ? "all" : vat.status);
           const tint = cardTintClass(
             colorForMapsTo(filterPrefs.prefs, statusKey),
           );
@@ -157,6 +180,12 @@ export function VatClientsList({
                   value={
                     vat.status === "not_started" ? "drafted" : vat.status
                   }
+                  customOptions={customOptions}
+                  customStatus={
+                    customId && customLabel
+                      ? { id: customId, label: customLabel }
+                      : null
+                  }
                 />
               </div>
 
@@ -168,15 +197,10 @@ export function VatClientsList({
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span
                   className={chipColorClass(
-                    colorForMapsTo(
-                      filterPrefs.prefs,
-                      vat.status === "not_started"
-                        ? "all"
-                        : (vat.status as VatWorkflowStatus),
-                    ),
+                    colorForMapsTo(filterPrefs.prefs, statusKey),
                   )}
                 >
-                  {vatStatusLabel(vat.status)}
+                  {customLabel ?? vatStatusLabel(vat.status)}
                 </span>
                 {vat.nextDueLabel ? (
                   <span className="filing-btn filing-btn--muted">

@@ -2,10 +2,24 @@
 
 import { UkDateField } from "@/components/forms/uk-date-field";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { BankLedger, LivePlSummary } from "@/lib/bank-ledger";
+import {
+  BANK_CATEGORIES,
+  CATEGORY_LABELS,
+  customCategoryId,
+  isCustomCategoryId,
+} from "@/lib/bank-categories";
+import {
+  FRS_FACE_GROUP_LABEL,
+  builtInHeadLabel,
+  frsFaceGroupForCategory,
+  headNeedsAllocation,
+} from "@/lib/accounts-head-frs";
+import { allocateBankHeadToAccounts } from "@/server/actions/bank";
+import { listCustomBankCategories } from "@/server/actions/custom-categories";
 import {
   CREDITOR_BUCKET_LABELS,
   DEBTOR_BUCKET_LABELS,
@@ -87,8 +101,8 @@ export function BankYearEndDesk({
   const [periodStart, setPeriodStart] = useState(initialStart);
   const [periodEnd, setPeriodEnd] = useState(initialEnd);
   const [tab, setTab] = useState<
-    "pl" | "loans" | "assets" | "properties" | "parties"
-  >("pl");
+    "heads" | "pl" | "loans" | "assets" | "properties" | "parties"
+  >("heads");
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -252,6 +266,7 @@ export function BankYearEndDesk({
       <div className="flex flex-wrap gap-2 border-b border-line pb-2">
         {(
           [
+            ["heads", "Bank heads"],
             ["pl", "Live P&L"],
             ["parties", "Debtors & creditors"],
             ["loans", "Loan accounts"],
@@ -274,6 +289,17 @@ export function BankYearEndDesk({
         ))}
       </div>
 
+      {tab === "heads" ? (
+        <HeadsPanel
+          clientId={clientId}
+          bankLines={bankLines}
+          periodStart={periodStart}
+          periodEnd={periodEnd}
+          pending={pending}
+          start={start}
+          onAllocated={() => refreshPl()}
+        />
+      ) : null}
       {tab === "pl" ? (
         <LivePlPanel pl={pl} periodStart={periodStart} periodEnd={periodEnd} />
       ) : null}
@@ -339,6 +365,230 @@ export function BankYearEndDesk({
           onError={setErr}
           start={start}
         />
+      ) : null}
+    </div>
+  );
+}
+
+/** Accounts heads a bank line can be moved to (legacy / bucket heads excluded). */
+const TARGET_EXCLUDED = new Set([
+  "uncategorised",
+  "premises",
+  "professional_fees",
+]);
+
+function HeadsPanel({
+  clientId,
+  bankLines,
+  periodStart,
+  periodEnd,
+  pending,
+  start,
+  onAllocated,
+}: {
+  clientId: string;
+  bankLines: TxLine[];
+  periodStart: string;
+  periodEnd: string;
+  pending: boolean;
+  start: (fn: () => Promise<void>) => void;
+  onAllocated: () => void;
+}) {
+  const [customs, setCustoms] = useState<Array<{ id: string; label: string }>>(
+    [],
+  );
+  const [targets, setTargets] = useState<Record<string, string>>({});
+  const [busyHead, setBusyHead] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    listCustomBankCategories()
+      .then((rows) => {
+        if (alive) {
+          setCustoms(
+            rows.map((r) => ({ id: customCategoryId(r.id), label: r.label })),
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const customLabel = useMemo(
+    () => new Map(customs.map((c) => [c.id, c.label])),
+    [customs],
+  );
+
+  const heads = useMemo(() => {
+    const map = new Map<
+      string,
+      { category: string; count: number; total: number }
+    >();
+    for (const l of bankLines) {
+      if (l.dated < periodStart || l.dated > periodEnd) continue;
+      const row = map.get(l.category) ?? {
+        category: l.category,
+        count: 0,
+        total: 0,
+      };
+      row.count += 1;
+      row.total += l.amountPence;
+      map.set(l.category, row);
+    }
+    return [...map.values()]
+      .map((h) => {
+        const label = isCustomCategoryId(h.category)
+          ? (customLabel.get(h.category) ?? "Custom head")
+          : builtInHeadLabel(h.category);
+        return {
+          ...h,
+          label,
+          needs: headNeedsAllocation(h.category, label),
+          group: frsFaceGroupForCategory(h.category),
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(b.needs) - Number(a.needs) ||
+          Math.abs(b.total) - Math.abs(a.total),
+      );
+  }, [bankLines, periodStart, periodEnd, customLabel]);
+
+  const builtInTargets = BANK_CATEGORIES.filter(
+    (c) => !TARGET_EXCLUDED.has(c),
+  ).map((c) => ({ id: c, label: CATEGORY_LABELS[c] }));
+  const customTargets = customs.map((c) => ({ id: c.id, label: c.label }));
+
+  function allocate(head: { category: string; label: string }) {
+    const to = targets[head.category] ?? "";
+    if (!to || to === head.category) return;
+    setNotice(null);
+    setBusyHead(head.category);
+    start(async () => {
+      try {
+        const res = await allocateBankHeadToAccounts({
+          clientId,
+          periodStart,
+          periodEnd,
+          fromCategory: head.category,
+          toCategory: to,
+        });
+        if (res.ok) {
+          setTargets((prev) => {
+            const next = { ...prev };
+            delete next[head.category];
+            return next;
+          });
+          setNotice(`${head.label}: ${res.message}`);
+          onAllocated();
+        }
+      } catch {
+        /* freeze — no error UI on the desk */
+      } finally {
+        setBusyHead(null);
+      }
+    });
+  }
+
+  const needing = heads.filter((h) => h.needs);
+  const allocated = heads.filter((h) => !h.needs);
+
+  function renderHead(h: (typeof heads)[number]) {
+    const chosen = targets[h.category] ?? "";
+    const busy = busyHead === h.category;
+    return (
+      <li
+        key={h.category}
+        className="grid gap-2 px-3 py-2.5 text-sm md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center"
+      >
+        <div className="min-w-0">
+          <p className="font-semibold text-ink">{h.label}</p>
+          <p className="figures text-xs text-ink-soft">
+            {h.count} line{h.count === 1 ? "" : "s"} · {gbp(h.total)}
+          </p>
+        </div>
+        <p className="text-xs text-ink-soft">
+          Accounts: {FRS_FACE_GROUP_LABEL[h.group]}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 md:justify-end">
+          <select
+            className="input min-w-0 py-1 text-xs"
+            aria-label={`Allocate ${h.label} to`}
+            value={chosen}
+            disabled={pending || busy}
+            onChange={(e) =>
+              setTargets((prev) => ({ ...prev, [h.category]: e.target.value }))
+            }
+          >
+            <option value="">Allocate to…</option>
+            <optgroup label="Accounts heads">
+              {builtInTargets
+                .filter((t) => t.id !== h.category)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+            </optgroup>
+            {customTargets.length > 0 ? (
+              <optgroup label="Your custom heads">
+                {customTargets
+                  .filter((t) => t.id !== h.category)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+              </optgroup>
+            ) : null}
+          </select>
+          <button
+            type="button"
+            className="btn btn-primary text-xs whitespace-nowrap"
+            disabled={pending || busy || !chosen || chosen === h.category}
+            onClick={() => allocate(h)}
+          >
+            {busy ? "Allocating…" : "Allocate"}
+          </button>
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-ink-soft">
+          {heads.length === 0
+            ? "No bank lines in this accounts period yet."
+            : `${heads.length} head${heads.length === 1 ? "" : "s"} in this period · ${needing.length} need allocating`}
+        </p>
+        {notice ? <p className="text-xs text-ok">{notice}</p> : null}
+      </div>
+
+      {needing.length > 0 ? (
+        <section className="space-y-2">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-amber-800">
+            Needs allocation
+          </p>
+          <ul className="divide-y divide-line rounded-xl border border-amber-200 bg-amber-50/40">
+            {needing.map(renderHead)}
+          </ul>
+        </section>
+      ) : null}
+
+      {allocated.length > 0 ? (
+        <section className="space-y-2">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-ink-soft">
+            Allocated heads
+          </p>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-white">
+            {allocated.map(renderHead)}
+          </ul>
+        </section>
       ) : null}
     </div>
   );

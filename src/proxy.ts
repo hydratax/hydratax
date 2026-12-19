@@ -176,11 +176,37 @@ function oauthCodeHandoff(request: NextRequest): NextResponse | null {
   return NextResponse.redirect(url);
 }
 
+const DIRECTORY_BOT_RE =
+  /bot|crawl|spider|slurp|scraper|fetch|http|python|curl|wget|go-http|java|axios|node-fetch|libwww|ahrefs|semrush|mj12|dotbot|bytespider|ccbot|gptbot|claudebot|anthropic|perplexity|amazonbot|meta-external|applebot|facebookexternalhit|bingpreview|yandex|baidu|duckduck|sogou|exabot|dataforseo|petalbot|headless/i;
+
+function isDirectoryPath(pathname: string) {
+  return (
+    pathname === "/company" ||
+    pathname.startsWith("/company/") ||
+    pathname === "/companies" ||
+    pathname.startsWith("/companies/") ||
+    pathname === "/companies-house" ||
+    pathname.startsWith("/companies-house/") ||
+    pathname.startsWith("/api/companies-house/")
+  );
+}
+
 export default async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Hard-block bots/scrapers on the public company directory before SSR/API compute runs.
+  if (isDirectoryPath(pathname)) {
+    const ua = request.headers.get("user-agent") ?? "";
+    if (!ua || DIRECTORY_BOT_RE.test(ua)) {
+      return new NextResponse(null, {
+        status: 403,
+        headers: { "Cache-Control": "public, max-age=3600" },
+      });
+    }
+  }
+
   const handoff = oauthCodeHandoff(request);
   if (handoff) return handoff;
-
-  const { pathname } = request.nextUrl;
 
   // OAuth code exchange runs in /auth/callback — avoid middleware cookie churn first.
   if (pathname === "/auth/callback") {

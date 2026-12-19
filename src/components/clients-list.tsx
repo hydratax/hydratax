@@ -44,11 +44,6 @@ const FILTER_DEFAULTS = [
   { id: "any_overdue", label: "Any overdue" },
 ] as const;
 
-const MAP_OPTIONS = FILTER_DEFAULTS.filter((f) => f.id !== "all").map((f) => ({
-  id: f.id,
-  label: f.label,
-}));
-
 function matchesClientSearch(client: ClientListItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -225,7 +220,7 @@ export function ClientsList({
         prefs={filterPrefs.prefs}
         selectedId={filterId}
         counts={counts}
-        mapOptions={MAP_OPTIONS}
+        allowCustom={false}
         onSelect={setFilterId}
         onSetColor={filterPrefs.setColor}
         onSetLabel={filterPrefs.setLabel}

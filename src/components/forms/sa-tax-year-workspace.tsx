@@ -80,6 +80,7 @@ export function SaTaxYearWorkspace({
       | "amendmentIndex"
       | "amendmentOfId"
       | "locked"
+      | "hmrcCorrelationId"
     >
   >;
   filedDocs?: SaFiledDocRow[];
@@ -754,6 +755,7 @@ export function SaTaxYearWorkspace({
                           amendDisabledReason: amendBlocked
                             ? "Maximum five amendments (AR5) for this year."
                             : null,
+                          hideUpload: submitted || locked,
                         }}
                         onOpenReturn={() => openFiling(year, amendmentIndex)}
                         onUploadSa100={() => pickUpload(year.label, "return")}

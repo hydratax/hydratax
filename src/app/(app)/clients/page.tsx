@@ -272,6 +272,7 @@ export default async function ClientsPage({ searchParams }: Props) {
       accountsOfficeRef: c.accountsOfficeRef,
       payeRef: c.payeRef,
       employeeCount: 0,
+      customStatus: c.deskProfile?.customStatuses?.paye ?? null,
       payroll: derivePayrollClientSummary([], []),
     }));
   }
@@ -286,6 +287,7 @@ export default async function ClientsPage({ searchParams }: Props) {
         name: c.name,
         type: c.type,
         vrn: c.vrn,
+        customStatus: profile?.customStatuses?.vat ?? null,
         vat: deriveVatClientSummary({
           returns: [],
           workStage: normalizeWorkStage(profile?.workStage),
@@ -308,6 +310,7 @@ export default async function ClientsPage({ searchParams }: Props) {
         slug: clientSlugFor({ id: c.id, name: c.name }, peers),
         name: c.name,
         utr: c.utr,
+        customStatus: c.deskProfile?.customStatuses?.ct ?? null,
         ct: deriveCtClientSummary({
           returns: [],
           workStage: normalizeWorkStage(c.deskProfile?.workStage),

@@ -15,8 +15,8 @@ type Props = {
   prefs: DeskFilterPrefs;
   selectedId: string;
   counts: Record<string, number>;
-  /** Status options custom chips may map onto (excludes "all"). */
-  mapOptions: Array<{ id: string; label: string }>;
+  /** Show "Add filter" (custom statuses). Only for desks that can assign statuses. */
+  allowCustom?: boolean;
   onSelect: (id: string) => void;
   onSetColor: (id: string, color: DeskFilterColor) => void;
   onSetLabel: (id: string, label: string) => void;
@@ -25,7 +25,6 @@ type Props = {
   onDelete: (id: string) => void;
   onAdd: (input: {
     label: string;
-    mapsTo: string;
     color: DeskFilterColor;
   }) => string;
 };
@@ -35,7 +34,7 @@ export function DeskFilterBar({
   prefs,
   selectedId,
   counts,
-  mapOptions,
+  allowCustom = true,
   onSelect,
   onSetColor,
   onSetLabel,
@@ -47,11 +46,13 @@ export function DeskFilterBar({
   const [editing, setEditing] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [newLabel, setNewLabel] = useState("");
-  const [newMapsTo, setNewMapsTo] = useState(mapOptions[0]?.id ?? "all");
   const [newColor, setNewColor] = useState<DeskFilterColor>("colorless");
   const [colorFor, setColorFor] = useState<string | null>(null);
 
-  const chips = useMemo(() => visibleFilters(prefs), [prefs]);
+  const chips = useMemo(
+    () => visibleFilters(prefs).filter((f) => allowCustom || f.system),
+    [prefs, allowCustom],
+  );
   const hiddenSystem = useMemo(
     () => prefs.filters.filter((f) => f.system && f.hidden && f.id !== "all"),
     [prefs.filters],
@@ -67,7 +68,6 @@ export function DeskFilterBar({
   function submitAdd() {
     const id = onAdd({
       label: newLabel.trim() || "Custom",
-      mapsTo: newMapsTo,
       color: newColor,
     });
     setNewLabel("");
@@ -193,16 +193,18 @@ export function DeskFilterBar({
 
       {editing ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-          <button
-            type="button"
-            className="desk-filter-manage"
-            onClick={() => {
-              setAddOpen((v) => !v);
-              setColorFor(null);
-            }}
-          >
-            {addOpen ? "Cancel" : "Add filter"}
-          </button>
+          {allowCustom ? (
+            <button
+              type="button"
+              className="desk-filter-manage"
+              onClick={() => {
+                setAddOpen((v) => !v);
+                setColorFor(null);
+              }}
+            >
+              {addOpen ? "Cancel" : "Add filter"}
+            </button>
+          ) : null}
           {hiddenSystem.length > 0 ? (
             <span className="inline-flex flex-wrap items-center gap-1.5">
               Hidden:
@@ -221,7 +223,7 @@ export function DeskFilterBar({
         </div>
       ) : null}
 
-      {editing && addOpen ? (
+      {allowCustom && editing && addOpen ? (
         <div className="panel max-w-lg space-y-3 p-3">
           <label className="block text-xs font-semibold text-ink-soft">
             Name
@@ -231,20 +233,6 @@ export function DeskFilterBar({
               placeholder="e.g. Waiting on client"
               onChange={(e) => setNewLabel(e.target.value)}
             />
-          </label>
-          <label className="block text-xs font-semibold text-ink-soft">
-            Matches
-            <select
-              className="input mt-1 w-full"
-              value={newMapsTo}
-              onChange={(e) => setNewMapsTo(e.target.value)}
-            >
-              {mapOptions.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
           </label>
           <div>
             <p className="text-xs font-semibold text-ink-soft">Colour</p>

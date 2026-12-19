@@ -211,6 +211,11 @@ export type DeskProfile = {
   sa100BlankStarts?: string[];
   /** Accounts / SA prep pipeline stage for filters and WIP. */
   workStage?: ClientWorkStage;
+  /**
+   * Practice-defined custom status per desk (e.g. "Lost client").
+   * Value is the custom filter id (`custom_…`). Null/absent = use system stage.
+   */
+  customStatuses?: Partial<Record<"sa" | "ct" | "vat" | "paye", string | null>>;
   /** Timestamped working log (stages, emails, notes). Newest last. */
   workLog?: ClientWorkLogEntry[];
   /** Set when seeded for sales demos (Admin → Load presentation clients). */

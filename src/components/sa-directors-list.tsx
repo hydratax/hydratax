@@ -6,10 +6,13 @@ import { DeskFilterBar } from "@/components/desk-filter-bar";
 import { DeskStatusButton } from "@/components/desk-status-button";
 import { useDeskFilterPrefs } from "@/hooks/use-desk-filter-prefs";
 import {
+  activeCustomStatusId,
   cardTintClass,
   chipColorClass,
   colorForMapsTo,
+  customStatusOptions,
   resolveFilterMapsTo,
+  rowMatchesStatusFilter,
 } from "@/lib/desk-filter-prefs";
 import {
   formatSaFilingDue,
@@ -38,11 +41,13 @@ type SoleTrader = {
   nino: string | null;
   filing?: PracticeDirector["filing"];
   workStage?: ClientWorkStage;
+  customStatus?: string | null;
   emailCount?: number;
 };
 
 type DirectorRow = PracticeDirector & {
   workStage?: ClientWorkStage;
+  customStatus?: string | null;
   emailCount?: number;
 };
 
@@ -85,11 +90,34 @@ export function SaDirectorsList({
     filterId,
   ) as SaDeskFilter;
 
+  const customOptions = useMemo(
+    () =>
+      customStatusOptions(filterPrefs.prefs)
+        .filter((o) => !o.hidden)
+        .map(({ id, label }) => ({ id, label })),
+    [filterPrefs.prefs],
+  );
+
+  const customIdOf = (row: { customStatus?: string | null }) =>
+    activeCustomStatusId(filterPrefs.prefs, row.customStatus);
+
+  const customLabelOf = (customId: string | null) =>
+    customId
+      ? (customStatusOptions(filterPrefs.prefs).find((o) => o.id === customId)
+          ?.label ?? null)
+      : null;
+
   const filteredDirectors = useMemo(() => {
     const q = query.trim().toLowerCase();
     return directors.filter((d) => {
       const stage = stageOf(d);
-      if (!matchesSaDeskFilter(stage, activeMapsTo, d.filing?.status)) {
+      if (
+        !rowMatchesStatusFilter(
+          customIdOf(d),
+          activeMapsTo,
+          () => matchesSaDeskFilter(stage, activeMapsTo, d.filing?.status),
+        )
+      ) {
         return false;
       }
       if (!q) return true;
@@ -106,13 +134,19 @@ export function SaDirectorsList({
         )
       );
     });
-  }, [directors, query, activeMapsTo]);
+  }, [directors, query, activeMapsTo, filterPrefs.prefs]);
 
   const filteredSole = useMemo(() => {
     const q = query.trim().toLowerCase();
     return soleTraders.filter((c) => {
       const stage = stageOf(c);
-      if (!matchesSaDeskFilter(stage, activeMapsTo, c.filing?.status)) {
+      if (
+        !rowMatchesStatusFilter(
+          customIdOf(c),
+          activeMapsTo,
+          () => matchesSaDeskFilter(stage, activeMapsTo, c.filing?.status),
+        )
+      ) {
         return false;
       }
       if (!q) return true;
@@ -122,20 +156,28 @@ export function SaDirectorsList({
         (c.nino ?? "").toLowerCase().includes(q)
       );
     });
-  }, [soleTraders, query, activeMapsTo]);
+  }, [soleTraders, query, activeMapsTo, filterPrefs.prefs]);
 
   const counts = useMemo(() => {
-    const rows = [
-      ...directors.map((d) => deskStageOf(d)),
-      ...soleTraders.map((c) => deskStageOf(c)),
-    ];
+    const rows = [...directors, ...soleTraders];
     const map: Record<string, number> = { all: rows.length };
+    for (const o of customStatusOptions(filterPrefs.prefs)) map[o.id] = 0;
     for (const f of SA_DESK_FILTERS) {
       if (f.id === "all") continue;
-      map[f.id] = rows.filter((s) => s === f.id).length;
+      map[f.id] = 0;
+    }
+    for (const row of rows) {
+      const custom = activeCustomStatusId(filterPrefs.prefs, row.customStatus);
+      if (custom) {
+        map[custom] += 1;
+        continue;
+      }
+      const s = deskStageOf(row);
+      map[s] = (map[s] ?? 0) + 1;
     }
     return map;
-  }, [directors, soleTraders]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directors, soleTraders, filterPrefs.prefs]);
 
   const empty =
     filteredDirectors.length === 0 && filteredSole.length === 0;
@@ -157,7 +199,6 @@ export function SaDirectorsList({
         prefs={filterPrefs.prefs}
         selectedId={filterId}
         counts={counts}
-        mapOptions={MAP_OPTIONS}
         onSelect={setFilterId}
         onSetColor={filterPrefs.setColor}
         onSetLabel={filterPrefs.setLabel}
@@ -186,9 +227,12 @@ export function SaDirectorsList({
                 d.filing.status === "accepted";
               const badge = saUrgencyLabel(d.filing.urgency, submitted);
               const deskStage = deskStageOf(d);
+              const customId = customIdOf(d);
+              const customLabel = customLabelOf(customId);
+              const chipKey = customId ?? deskStage;
               const emails = d.emailCount ?? 0;
               const tint = cardTintClass(
-                colorForMapsTo(filterPrefs.prefs, deskStage),
+                colorForMapsTo(filterPrefs.prefs, chipKey),
               );
               return (
                 <div
@@ -210,6 +254,12 @@ export function SaDirectorsList({
                       desk="sa"
                       options={MAP_OPTIONS}
                       value={deskStage}
+                      customOptions={customOptions}
+                      customStatus={
+                        customId && customLabel
+                          ? { id: customId, label: customLabel }
+                          : null
+                      }
                     />
                   </div>
 
@@ -226,10 +276,10 @@ export function SaDirectorsList({
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span
                       className={chipColorClass(
-                        colorForMapsTo(filterPrefs.prefs, deskStage),
+                        colorForMapsTo(filterPrefs.prefs, chipKey),
                       )}
                     >
-                      {saDeskFilterLabel(deskStage)}
+                      {customLabel ?? saDeskFilterLabel(deskStage)}
                     </span>
                     {emails > 0 ? (
                       <span className="filing-btn filing-btn--muted">
@@ -279,9 +329,12 @@ export function SaDirectorsList({
                 ? saUrgencyLabel(urgency, Boolean(submitted))
                 : null;
               const deskStage = deskStageOf(c);
+              const customId = customIdOf(c);
+              const customLabel = customLabelOf(customId);
+              const chipKey = customId ?? deskStage;
               const emails = c.emailCount ?? 0;
               const tint = cardTintClass(
-                colorForMapsTo(filterPrefs.prefs, deskStage),
+                colorForMapsTo(filterPrefs.prefs, chipKey),
               );
               return (
                 <div
@@ -303,6 +356,12 @@ export function SaDirectorsList({
                       desk="sa"
                       options={MAP_OPTIONS}
                       value={deskStage}
+                      customOptions={customOptions}
+                      customStatus={
+                        customId && customLabel
+                          ? { id: customId, label: customLabel }
+                          : null
+                      }
                     />
                   </div>
 
@@ -323,10 +382,10 @@ export function SaDirectorsList({
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span
                       className={chipColorClass(
-                        colorForMapsTo(filterPrefs.prefs, deskStage),
+                        colorForMapsTo(filterPrefs.prefs, chipKey),
                       )}
                     >
-                      {saDeskFilterLabel(deskStage)}
+                      {customLabel ?? saDeskFilterLabel(deskStage)}
                     </span>
                     {emails > 0 ? (
                       <span className="filing-btn filing-btn--muted">

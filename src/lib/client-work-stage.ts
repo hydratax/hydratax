@@ -73,11 +73,24 @@ export function deskFromEmailKind(kind: string | null | undefined): ClientWorkDe
 }
 
 export function workLogMatchesDesk(
-  entry: Pick<ClientWorkLogEntry, "desk" | "kind" | "label">,
+  entry: Pick<ClientWorkLogEntry, "desk" | "kind" | "label" | "detail">,
   desk: ClientWorkDesk | "all",
 ): boolean {
   if (desk === "all") return true;
-  if (entry.desk) return entry.desk === desk;
+  if (entry.desk) {
+    if (entry.desk === desk) return true;
+    // Earlier SA submits defaulted to "overview" — still show them on the SA desk.
+    if (
+      desk === "sa" &&
+      entry.desk === "overview" &&
+      /\b(self assessment|sa100|sa800)\b/i.test(
+        `${entry.label} ${entry.detail ?? ""}`,
+      )
+    ) {
+      return true;
+    }
+    return false;
+  }
   // Legacy rows without desk: keep stage/notes on overview; infer email from label.
   if (entry.kind === "email") {
     return deskFromEmailKind(entry.label) === desk;

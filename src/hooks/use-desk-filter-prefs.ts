@@ -104,13 +104,14 @@ export function useDeskFilterPrefs(
   );
 
   const addFilter = useCallback(
-    (input: { label: string; mapsTo: string; color: DeskFilterColor }) => {
+    (input: { label: string; color: DeskFilterColor }) => {
       const label = input.label.trim().slice(0, 40) || "Custom";
-      const mapsTo = input.mapsTo || "all";
+      const id = newCustomFilterId();
       const next: DeskFilterDef = {
-        id: newCustomFilterId(),
+        id,
         label,
-        mapsTo,
+        // Custom status: clients are assigned it; matched by its own id.
+        mapsTo: id,
         color: input.color,
         system: false,
         hidden: false,

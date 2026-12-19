@@ -26,6 +26,7 @@ export async function loadSaDeskRows(clients: ClientRow[]) {
       utr: c.utr,
       nino: c.nino,
       workStage: normalizeWorkStage(c.deskProfile?.workStage),
+      customStatus: c.deskProfile?.customStatuses?.sa ?? null,
     }));
 
   // Directors are derived from the already-loaded client list (cached) — no
@@ -37,6 +38,7 @@ export async function loadSaDeskRows(clients: ClientRow[]) {
     return {
       ...d,
       workStage: normalizeWorkStage(home?.deskProfile?.workStage),
+      customStatus: home?.deskProfile?.customStatuses?.sa ?? null,
       emailCount: 0,
     };
   });

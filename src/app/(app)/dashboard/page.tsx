@@ -106,6 +106,7 @@ export default async function DashboardPage() {
     accountsOfficeRef: c.accountsOfficeRef,
     payeRef: c.payeRef,
     employeeCount: 0,
+    customStatus: c.deskProfile?.customStatuses?.paye ?? null,
     payroll: derivePayrollClientSummary([], []),
   }));
 
@@ -115,6 +116,7 @@ export default async function DashboardPage() {
     name: c.name,
     type: c.type as VatClientListItem["type"],
     vrn: c.vrn,
+    customStatus: c.deskProfile?.customStatuses?.vat ?? null,
     vat: deriveVatClientSummary({
       returns: [],
       workStage: normalizeWorkStage(c.deskProfile?.workStage),
@@ -133,6 +135,7 @@ export default async function DashboardPage() {
       slug: clientSlugFor({ id: c.id, name: c.name }, peers),
       name: c.name,
       utr: c.utr,
+      customStatus: c.deskProfile?.customStatuses?.ct ?? null,
       ct: deriveCtClientSummary({
         returns: [],
         workStage: normalizeWorkStage(c.deskProfile?.workStage),

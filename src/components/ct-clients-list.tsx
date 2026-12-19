@@ -6,10 +6,13 @@ import { DeskFilterBar } from "@/components/desk-filter-bar";
 import { DeskStatusButton } from "@/components/desk-status-button";
 import { useDeskFilterPrefs } from "@/hooks/use-desk-filter-prefs";
 import {
+  activeCustomStatusId,
   cardTintClass,
   chipColorClass,
   colorForMapsTo,
+  customStatusOptions,
   resolveFilterMapsTo,
+  rowMatchesStatusFilter,
 } from "@/lib/desk-filter-prefs";
 import { maskUtr } from "@/lib/mask-identifiers";
 import {
@@ -25,6 +28,8 @@ export type CtClientListItem = {
   name: string;
   utr: string | null;
   ct: CtClientSummary;
+  /** Practice custom status id (e.g. "Lost client"), if assigned on this desk. */
+  customStatus?: string | null;
 };
 
 const FILTER_DEFAULTS = [
@@ -65,22 +70,35 @@ export function CtClientsList({ clients }: { clients: CtClientListItem[] }) {
       submitted: 0,
       accepted: 0,
     };
+    for (const o of customStatusOptions(filterPrefs.prefs)) c[o.id] = 0;
     for (const row of clients) {
-      c[row.ct.status] += 1;
+      const custom = activeCustomStatusId(filterPrefs.prefs, row.customStatus);
+      if (custom) c[custom] += 1;
+      else c[row.ct.status] += 1;
     }
     return c;
-  }, [clients]);
+  }, [clients, filterPrefs.prefs]);
 
   const activeMapsTo = resolveFilterMapsTo(filterPrefs.prefs, filterId);
+  const customOptions = useMemo(
+    () =>
+      customStatusOptions(filterPrefs.prefs)
+        .filter((o) => !o.hidden)
+        .map(({ id, label }) => ({ id, label })),
+    [filterPrefs.prefs],
+  );
 
   const visible = useMemo(
     () =>
       clients.filter(
         (row) =>
-          matchesCtFilter(row.ct, activeMapsTo as CtClientFilter) &&
-          matchesSearch(row, searchQuery),
+          rowMatchesStatusFilter(
+            activeCustomStatusId(filterPrefs.prefs, row.customStatus),
+            activeMapsTo,
+            () => matchesCtFilter(row.ct, activeMapsTo as CtClientFilter),
+          ) && matchesSearch(row, searchQuery),
       ),
-    [clients, activeMapsTo, searchQuery],
+    [clients, activeMapsTo, searchQuery, filterPrefs.prefs],
   );
 
   const searchTrimmed = searchQuery.trim();
@@ -104,7 +122,6 @@ export function CtClientsList({ clients }: { clients: CtClientListItem[] }) {
         prefs={filterPrefs.prefs}
         selectedId={filterId}
         counts={counts}
-        mapOptions={MAP_OPTIONS}
         onSelect={setFilterId}
         onSetColor={filterPrefs.setColor}
         onSetLabel={filterPrefs.setLabel}
@@ -124,13 +141,19 @@ export function CtClientsList({ clients }: { clients: CtClientListItem[] }) {
         )}
         {visible.map((c) => {
           const { ct } = c;
+          const customId = activeCustomStatusId(filterPrefs.prefs, c.customStatus);
+          const customLabel = customId
+            ? customStatusOptions(filterPrefs.prefs).find((o) => o.id === customId)?.label ?? null
+            : null;
           const tintKey =
-            !ct.filed && ct.urgency === "overdue" && ct.status === "not_started"
+            customId ??
+            (!ct.filed && ct.urgency === "overdue" && ct.status === "not_started"
               ? "not_started"
-              : ct.status;
+              : ct.status);
           let tint = cardTintClass(colorForMapsTo(filterPrefs.prefs, tintKey));
           if (
             !tint &&
+            !customId &&
             !ct.filed &&
             ct.urgency === "overdue"
           ) {
@@ -158,6 +181,12 @@ export function CtClientsList({ clients }: { clients: CtClientListItem[] }) {
                   desk="ct"
                   options={MAP_OPTIONS}
                   value={ct.status}
+                  customOptions={customOptions}
+                  customStatus={
+                    customId && customLabel
+                      ? { id: customId, label: customLabel }
+                      : null
+                  }
                 />
               </div>
 
@@ -168,10 +197,10 @@ export function CtClientsList({ clients }: { clients: CtClientListItem[] }) {
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span
                   className={chipColorClass(
-                    colorForMapsTo(filterPrefs.prefs, ct.status),
+                    colorForMapsTo(filterPrefs.prefs, tintKey),
                   )}
                 >
-                  {ctStatusLabel(ct.status)}
+                  {customLabel ?? ctStatusLabel(ct.status)}
                 </span>
                 {ct.dueLabel ? (
                   <span

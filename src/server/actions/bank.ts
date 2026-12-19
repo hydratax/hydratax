@@ -1669,6 +1669,89 @@ export async function mapProvisionalReviewHead(input: {
   }
 }
 
+/**
+ * Allocate a bank head to another accounts head for one accounts period.
+ * Moves every bank line in [periodStart, periodEnd] tagged with `fromCategory`
+ * onto `toCategory`; the live P&L and year-end draft pick it up immediately.
+ */
+export async function allocateBankHeadToAccounts(input: {
+  clientId: string;
+  periodStart: string;
+  periodEnd: string;
+  fromCategory: string;
+  toCategory: string;
+}) {
+  try {
+    const session = await requireSession();
+    if (session.role === "readonly") {
+      return { ok: false as const, error: "Read-only access." };
+    }
+    const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+    if (!isoDate.test(input.periodStart) || !isoDate.test(input.periodEnd)) {
+      return { ok: false as const, error: "Set the accounting period first." };
+    }
+    if (input.periodStart > input.periodEnd) {
+      return { ok: false as const, error: "Period start must be before period end." };
+    }
+    const { BANK_CATEGORIES, isCustomCategoryId } = await import(
+      "@/lib/bank-categories"
+    );
+    const toValid =
+      (BANK_CATEGORIES as string[]).includes(input.toCategory) ||
+      isCustomCategoryId(input.toCategory);
+    if (!toValid) {
+      return { ok: false as const, error: "Choose a valid accounts head." };
+    }
+    if (!input.fromCategory || input.fromCategory === input.toCategory) {
+      return { ok: false as const, error: "Pick a different accounts head." };
+    }
+    await getClient(input.clientId);
+    const txs = await listBankTransactions(input.clientId);
+    const ids = txs
+      .filter(
+        (t) =>
+          t.category === input.fromCategory &&
+          t.dated >= input.periodStart &&
+          t.dated <= input.periodEnd,
+      )
+      .map((t) => t.id);
+    if (ids.length) {
+      await updateBankCategoriesBulk(ids, input.toCategory);
+    }
+
+    if (ids.length && isCustomCategoryId(input.fromCategory) && isDeskStoreConfigured()) {
+      // Review heads: future statements with the same payees follow the mapping.
+      const { deskRetargetMerchantIdentifiers } = await import(
+        "@/server/db/desk-store"
+      );
+      await deskRetargetMerchantIdentifiers({
+        practiceId: session.practiceId,
+        fromCategory: input.fromCategory,
+        toCategory: input.toCategory,
+      });
+      const { invalidateMerchantIdentifierCache } = await import(
+        "@/server/bank/merchant-identifiers"
+      );
+      invalidateMerchantIdentifierCache();
+    }
+
+    revalidatePath(`/clients/${input.clientId}/bank`);
+    revalidatePath(`/clients/${input.clientId}/accounts-pack`);
+    revalidatePath(`/clients/${input.clientId}/corporation-tax`);
+    return {
+      ok: true as const,
+      moved: ids.length,
+      message: `Allocated ${ids.length} line${ids.length === 1 ? "" : "s"}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false as const,
+      error:
+        err instanceof Error ? err.message : "Could not allocate that head.",
+    };
+  }
+}
+
 const connectSchema = z.object({
   clientId: z.string().uuid().or(z.string().min(1)),
   provider: z.enum(["truelayer", "plaid", "gocardless"]).default("truelayer"),

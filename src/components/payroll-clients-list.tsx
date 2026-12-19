@@ -6,10 +6,13 @@ import { DeskFilterBar } from "@/components/desk-filter-bar";
 import { DeskStatusButton } from "@/components/desk-status-button";
 import { useDeskFilterPrefs } from "@/hooks/use-desk-filter-prefs";
 import {
+  activeCustomStatusId,
   cardTintClass,
   chipColorClass,
   colorForMapsTo,
+  customStatusOptions,
   resolveFilterMapsTo,
+  rowMatchesStatusFilter,
 } from "@/lib/desk-filter-prefs";
 import { maskAccountsOfficeRef } from "@/lib/mask-identifiers";
 import {
@@ -29,6 +32,8 @@ export type PayrollClientListItem = {
   payeRef?: string | null;
   employeeCount?: number;
   payroll: PayrollClientSummary;
+  /** Practice custom status id (e.g. "Lost client"), if assigned on this desk. */
+  customStatus?: string | null;
 };
 
 const FILTER_DEFAULTS = [
@@ -70,7 +75,7 @@ export function PayrollClientsList({
   const filterPrefs = useDeskFilterPrefs("payroll", [...FILTER_DEFAULTS]);
 
   const counts = useMemo(() => {
-    const c = {
+    const c: Record<string, number> = {
       all: clients.length,
       not_started: 0,
       generated: 0,
@@ -78,7 +83,13 @@ export function PayrollClientsList({
       monthly: 0,
       weekly: 0,
     };
+    for (const o of customStatusOptions(filterPrefs.prefs)) c[o.id] = 0;
     for (const row of clients) {
+      const custom = activeCustomStatusId(filterPrefs.prefs, row.customStatus);
+      if (custom) {
+        c[custom] += 1;
+        continue;
+      }
       if (row.payroll.status === "not_started") c.not_started += 1;
       if (row.payroll.status === "generated") c.generated += 1;
       if (row.payroll.status === "submitted") c.submitted += 1;
@@ -86,20 +97,32 @@ export function PayrollClientsList({
       if (row.payroll.payFrequency === "W1") c.weekly += 1;
     }
     return c;
-  }, [clients]);
+  }, [clients, filterPrefs.prefs]);
 
   const activeMapsTo = resolveFilterMapsTo(filterPrefs.prefs, filterId);
+  const customOptions = useMemo(
+    () =>
+      customStatusOptions(filterPrefs.prefs)
+        .filter((o) => !o.hidden)
+        .map(({ id, label }) => ({ id, label })),
+    [filterPrefs.prefs],
+  );
 
   const visible = useMemo(
     () =>
       clients.filter(
         (row) =>
-          matchesPayrollFilter(
-            row.payroll,
-            activeMapsTo as PayrollClientFilter,
+          rowMatchesStatusFilter(
+            activeCustomStatusId(filterPrefs.prefs, row.customStatus),
+            activeMapsTo,
+            () =>
+              matchesPayrollFilter(
+                row.payroll,
+                activeMapsTo as PayrollClientFilter,
+              ),
           ) && matchesSearch(row, searchQuery),
       ),
-    [clients, activeMapsTo, searchQuery],
+    [clients, activeMapsTo, searchQuery, filterPrefs.prefs],
   );
 
   const searchTrimmed = searchQuery.trim();
@@ -123,7 +146,6 @@ export function PayrollClientsList({
         prefs={filterPrefs.prefs}
         selectedId={filterId}
         counts={counts}
-        mapOptions={MAP_OPTIONS}
         onSelect={setFilterId}
         onSetColor={filterPrefs.setColor}
         onSetLabel={filterPrefs.setLabel}
@@ -143,8 +165,12 @@ export function PayrollClientsList({
         )}
         {visible.map((c) => {
           const { payroll } = c;
+          const customId = activeCustomStatusId(filterPrefs.prefs, c.customStatus);
+          const customLabel = customId
+            ? customStatusOptions(filterPrefs.prefs).find((o) => o.id === customId)?.label ?? null
+            : null;
           const tint = cardTintClass(
-            colorForMapsTo(filterPrefs.prefs, payroll.status),
+            colorForMapsTo(filterPrefs.prefs, customId ?? payroll.status),
           );
           return (
             <div
@@ -166,6 +192,12 @@ export function PayrollClientsList({
                   desk="paye"
                   options={STATUS_OPTIONS}
                   value={payroll.status}
+                  customOptions={customOptions}
+                  customStatus={
+                    customId && customLabel
+                      ? { id: customId, label: customLabel }
+                      : null
+                  }
                 />
               </div>
 
@@ -177,10 +209,10 @@ export function PayrollClientsList({
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span
                   className={chipColorClass(
-                    colorForMapsTo(filterPrefs.prefs, payroll.status),
+                    colorForMapsTo(filterPrefs.prefs, customId ?? payroll.status),
                   )}
                 >
-                  {payrollStatusLabel(payroll.status)}
+                  {customLabel ?? payrollStatusLabel(payroll.status)}
                 </span>
                 <span className="filing-btn filing-btn--muted">
                   {payrollFrequencyLabel(payroll.payFrequency)}

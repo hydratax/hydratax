@@ -302,6 +302,46 @@ export async function setClientWorkStage(input: {
   return { ok: true as const, stage, label };
 }
 
+/**
+ * Set or clear a practice-defined custom status for one client on one desk
+ * (e.g. "Lost client"). Custom statuses override the system stage on that desk.
+ * Pass statusId null to return the client to the system stages.
+ */
+export async function setClientCustomStatus(input: {
+  clientId: string;
+  desk: "sa" | "ct" | "vat" | "paye";
+  statusId: string | null;
+  label?: string | null;
+}) {
+  const session = await requireSession();
+  if (session.role === "readonly") throw new Error("Forbidden");
+  const client = await getClient(input.clientId);
+  if (!client) throw new Error("Client not found");
+  if (input.statusId && !/^custom_[a-z0-9_]+$/i.test(input.statusId)) {
+    throw new Error("Invalid status");
+  }
+
+  const current = client.deskProfile?.customStatuses ?? {};
+  const customStatuses = { ...current, [input.desk]: input.statusId };
+  const workLog = pushWorkLog(client.deskProfile, {
+    kind: "stage",
+    label: input.statusId
+      ? `Status → ${input.label?.trim() || "Custom"}`
+      : "Status → system stage",
+    actorId: session.userId,
+    desk: input.desk,
+  });
+
+  await writeProfile(
+    input.clientId,
+    mergeProfile(client.deskProfile, { customStatuses, workLog }),
+  );
+  revalidateClient(input.clientId);
+  revalidatePath("/clients");
+  revalidatePath("/dashboard");
+  return { ok: true as const };
+}
+
 /** Public portal actions: throttle per client IP + token prefix. */
 async function portalThrottled(scope: string, token: string) {
   const r = await rateLimitByIp(scope, {

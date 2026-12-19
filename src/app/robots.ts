@@ -3,29 +3,6 @@ import { siteUrl } from "@/lib/site";
 
 const SITE = siteUrl();
 
-/** Scrapers that burn CH/Netlify quota without ranking value — keep Google/Bing open. */
-const DIRECTORY_SCRAPER_BOTS = [
-  "GPTBot",
-  "ChatGPT-User",
-  "ClaudeBot",
-  "anthropic-ai",
-  "PerplexityBot",
-  "Perplexity-User",
-  "Bytespider",
-  "CCBot",
-  "Amazonbot",
-  "meta-externalagent",
-  "Applebot-Extended",
-  "AhrefsBot",
-  "SemrushBot",
-  "MJ12bot",
-  "DotBot",
-  "DataForSeoBot",
-  "ExaSearchBot",
-] as const;
-
-const DIRECTORY_PATHS = ["/company/", "/companies/industry/", "/companies/in/"];
-
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
@@ -40,15 +17,13 @@ export default function robots(): MetadataRoute.Robots {
           "/admin",
           "/filings",
           "/checkout",
+          "/company/",
+          "/companies/",
+          "/companies-house/",
         ],
       },
-      ...DIRECTORY_SCRAPER_BOTS.map((userAgent) => ({
-        userAgent,
-        allow: "/",
-        disallow: DIRECTORY_PATHS,
-      })),
     ],
-    sitemap: [`${SITE}/sitemap.xml`, `${SITE}/company/sitemap.xml`],
+    sitemap: [`${SITE}/sitemap.xml`],
     host: SITE,
   };
 }

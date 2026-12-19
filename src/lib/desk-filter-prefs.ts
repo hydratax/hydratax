@@ -29,7 +29,7 @@ export type DeskFilterDef = {
   /** Stable filter id (system stage or custom_*). */
   id: string;
   label: string;
-  /** Backend / match key — custom chips map onto an existing stage. */
+  /** Match key — system chips map to a stage; custom chips use their own id. */
   mapsTo: string;
   color: DeskFilterColor;
   /** System defaults cannot be hard-deleted; hide instead. */
@@ -170,7 +170,8 @@ function mergeWithDefaults(
   const cleanedCustom: DeskFilterDef[] = custom.map((f) => ({
     id: f.id,
     label: String(f.label || "Custom").slice(0, 40),
-    mapsTo: String(f.mapsTo || "all"),
+    // Custom statuses are their own status: the match key is the filter id.
+    mapsTo: f.id,
     color: isDeskFilterColor(f.color) ? f.color : "colorless",
     system: false,
     hidden: Boolean(f.hidden),
@@ -238,4 +239,47 @@ export function chipColorClass(color: DeskFilterColor): string {
 
 export function newCustomFilterId() {
   return `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function isCustomStatusId(id: string | null | undefined): id is string {
+  return typeof id === "string" && id.startsWith("custom_");
+}
+
+/**
+ * Custom status ids this practice has defined for the desk (chips + dropdown).
+ * Hidden customs are still returned so existing clients keep their label.
+ */
+export function customStatusOptions(
+  prefs: DeskFilterPrefs,
+): Array<{ id: string; label: string; hidden: boolean }> {
+  return prefs.filters
+    .filter((f) => !f.system && isCustomStatusId(f.id))
+    .map((f) => ({ id: f.id, label: f.label, hidden: Boolean(f.hidden) }));
+}
+
+/** Resolve a client's stored custom status against the current prefs (null if the status was deleted). */
+export function activeCustomStatusId(
+  prefs: DeskFilterPrefs,
+  stored: string | null | undefined,
+): string | null {
+  if (!isCustomStatusId(stored)) return null;
+  return prefs.filters.some((f) => !f.system && f.id === stored)
+    ? stored
+    : null;
+}
+
+/**
+ * Whether a client row passes the selected filter.
+ * - "all": everyone
+ * - custom status: only clients assigned that status
+ * - system stage: clients with no custom status whose stage matches
+ */
+export function rowMatchesStatusFilter(
+  customStatus: string | null,
+  selected: string,
+  systemMatch: () => boolean,
+): boolean {
+  if (selected === "all") return true;
+  if (isCustomStatusId(selected)) return customStatus === selected;
+  return customStatus === null && systemMatch();
 }
