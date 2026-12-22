@@ -11,6 +11,101 @@ export type EmailAttachment = {
   contentType?: string;
 };
 
+/**
+ * Wrap any HTML fragment in the HydraTax branded email shell (header with logo,
+ * clean card body, and website-themed footer with links). Full `<!DOCTYPE` docs
+ * are left untouched so custom templates still work.
+ */
+export function wrapBrandedEmailHtml(
+  innerHtml: string,
+  opts?: { preheader?: string },
+): string {
+  if (/^\s*<!doctype\s+html/i.test(innerHtml) || /^\s*<html[\s>]/i.test(innerHtml)) {
+    return innerHtml;
+  }
+  const appUrl = (
+    process.env.NEXT_PUBLIC_APP_URL ?? "https://hydratax.uk"
+  ).replace(/\/$/, "");
+  const logoUrl = "https://hydratax.uk/brand/logo.png";
+  const year = new Date().getFullYear();
+  const preheader = opts?.preheader
+    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(opts.preheader)}</div>`
+    : "";
+
+  return `<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+</head>
+<body style="margin:0;padding:0;background-color:#f6f5f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;-webkit-font-smoothing:antialiased;">
+  ${preheader}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f6f5f0;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#0f766e;padding:20px 28px;">
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="vertical-align:middle;padding-right:12px;">
+                    <img src="${logoUrl}" alt="HydraTax" width="34" height="34" style="display:block;border-radius:9999px;background-color:#ffffff;padding:3px;" />
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <span style="font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">HydraTax</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 28px 24px 28px;font-size:15px;line-height:1.6;color:#1f2937;">
+              ${innerHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#fafaf7;border-top:1px solid #e5e7eb;padding:20px 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="vertical-align:middle;">
+                    <table role="presentation" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td style="vertical-align:middle;padding-right:8px;">
+                          <img src="${logoUrl}" alt="" width="20" height="20" style="display:block;border-radius:9999px;background-color:#ffffff;padding:2px;border:1px solid #e5e7eb;" />
+                        </td>
+                        <td style="vertical-align:middle;font-size:13px;font-weight:600;color:#111827;">
+                          HydraTax
+                        </td>
+                      </tr>
+                    </table>
+                    <p style="margin:6px 0 0 0;font-size:12px;line-height:1.5;color:#6b7280;">
+                      UK Tax, Accounts &amp; Payroll Filing Platform
+                    </p>
+                    <p style="margin:8px 0 0 0;font-size:12px;line-height:1.5;color:#6b7280;">
+                      <a href="${appUrl}" style="color:#0f766e;text-decoration:none;font-weight:600;">hydratax.uk</a>
+                      &nbsp;&middot;&nbsp;
+                      <a href="mailto:info@hydratax.uk" style="color:#6b7280;text-decoration:none;">info@hydratax.uk</a>
+                      &nbsp;&middot;&nbsp;
+                      <a href="${appUrl}/privacy" style="color:#6b7280;text-decoration:none;">Privacy</a>
+                      &nbsp;&middot;&nbsp;
+                      <a href="${appUrl}/terms" style="color:#6b7280;text-decoration:none;">Terms</a>
+                    </p>
+                    <p style="margin:8px 0 0 0;font-size:11px;color:#9ca3af;">
+                      &copy; ${year} HydraTax. All rights reserved.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 export async function sendTransactionalEmail(opts: {
   to: string | string[];
   subject: string;
@@ -57,7 +152,9 @@ export async function sendTransactionalEmail(opts: {
         to: recipients,
         subject: opts.subject,
         text: opts.text,
-        html: opts.html,
+        html: opts.html
+          ? wrapBrandedEmailHtml(opts.html, { preheader: opts.subject })
+          : undefined,
         ...(opts.replyTo ? { reply_to: opts.replyTo } : {}),
         ...(Object.keys(headers).length ? { headers } : {}),
         ...(opts.attachments?.length

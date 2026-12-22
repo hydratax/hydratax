@@ -31,6 +31,7 @@ export function AppShellHeader({
   canViewLogs,
   platformAdmin = false,
   presentationDemo = false,
+  unreadTasksCount = 0,
 }: {
   serviceItems: ServiceNavItem[];
   links: NavItem[];
@@ -42,6 +43,8 @@ export function AppShellHeader({
   platformAdmin?: boolean;
   /** Sales demo isolation active — show Exit */
   presentationDemo?: boolean;
+  /** Unread task assignments, task comments, and team chat DMs. */
+  unreadTasksCount?: number;
 }) {
   const [servicesOpen, setServicesOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -226,6 +229,21 @@ export function AppShellHeader({
               {item.label}
             </Link>
           ))}
+
+          <Link
+            href="/tasks"
+            className="relative inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-sea hover:text-sea"
+          >
+            <span>Tasks</span>
+            {unreadTasksCount > 0 ? (
+              <span
+                aria-label={`${unreadTasksCount} unread`}
+                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold text-white shadow-xs"
+              >
+                {unreadTasksCount > 99 ? "99+" : unreadTasksCount}
+              </span>
+            ) : null}
+          </Link>
 
           <RaiseTicketButton userEmail={userEmail} />
 

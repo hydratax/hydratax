@@ -66,6 +66,14 @@ begin
   end if;
   if not exists (
     select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'practice_members' and column_name = 'module_accesses'
+  ) then
+    alter table public.practice_members
+      add column module_accesses text[] not null default array['full']::text[];
+    update public.practice_members set module_accesses = array[module_access];
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'practice_members' and column_name = 'display_name'
   ) then
     alter table public.practice_members add column display_name text;

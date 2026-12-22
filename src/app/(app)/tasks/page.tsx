@@ -7,15 +7,29 @@ import {
   listTaskComments,
 } from "@/server/actions/tasks";
 import { requireSession } from "@/server/auth/session";
+import { canAccessModule } from "@/lib/access";
 import type { PracticeTaskComment } from "@/lib/practice-tasks";
 
-export default async function TasksPage() {
-  await requireSession();
+export default async function TasksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const session = await requireSession();
+  const sp = await searchParams;
+  const canSeeDocuments = canAccessModule(session.moduleAccesses, "clients");
+  const canManageTasks =
+    session.role !== "readonly" &&
+    (session.role === "owner" ||
+      session.role === "admin" ||
+      session.moduleAccesses.includes("full") ||
+      session.moduleAccesses.includes("admin"));
+
   const [inbox, documents, queries, clients, assignees] = await Promise.all([
     getPracticeTaskInbox(),
-    listPracticeTasks("document"),
+    canSeeDocuments ? listPracticeTasks("document") : Promise.resolve([]),
     listPracticeTasks("query"),
-    listClients(),
+    canSeeDocuments ? listClients() : Promise.resolve([]),
     listTaskAssignees(),
   ]);
 
@@ -26,6 +40,9 @@ export default async function TasksPage() {
     }),
   );
 
+  const initialTab =
+    sp.tab === "documents" && canSeeDocuments ? "documents" : "tasks";
+
   return (
     <div className="space-y-6">
       <div>
@@ -34,8 +51,8 @@ export default async function TasksPage() {
         </p>
         <h1 className="display mt-2 text-4xl text-ink md:text-5xl">Tasks</h1>
         <p className="mt-2 max-w-2xl text-ink-soft">
-          Collect documents and queries from outside HydraTax, then allocate
-          files to companies and questions to your team.
+          Allocate tasks to one or more team members, set urgency and deadlines,
+          and track progress comments.
         </p>
       </div>
 
@@ -46,6 +63,9 @@ export default async function TasksPage() {
         clients={clients.map((c) => ({ id: c.id, name: c.name }))}
         assignees={assignees}
         commentsByTask={commentsByTask}
+        showDocuments={canSeeDocuments}
+        canManageTasks={canManageTasks}
+        initialTab={initialTab}
       />
     </div>
   );

@@ -9,7 +9,7 @@ import type {
   PracticeTaskComment,
 } from "@/lib/practice-tasks";
 
-type Tab = "documents" | "queries";
+type Tab = "tasks" | "documents";
 
 export function TasksDesk({
   inboxEmail,
@@ -18,6 +18,9 @@ export function TasksDesk({
   clients,
   assignees,
   commentsByTask,
+  showDocuments = true,
+  canManageTasks = false,
+  initialTab = "tasks",
 }: {
   inboxEmail: string;
   documents: PracticeTask[];
@@ -25,60 +28,67 @@ export function TasksDesk({
   clients: Array<{ id: string; name: string }>;
   assignees: Array<{ userId: string; name: string; email: string }>;
   commentsByTask: Record<string, PracticeTaskComment[]>;
+  showDocuments?: boolean;
+  canManageTasks?: boolean;
+  initialTab?: Tab;
 }) {
-  const [tab, setTab] = useState<Tab>("documents");
-  const unallocatedDocs = documents.filter((t) => t.status === "unallocated")
-    .length;
-  const unallocatedQueries = queries.filter((t) => t.status === "unallocated")
-    .length;
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const unallocatedDocs = documents.filter(
+    (t) => t.status === "unallocated",
+  ).length;
+  const unreadTasks = queries.reduce((sum, t) => sum + (t.unreadCount ?? 0), 0);
 
   return (
     <div className="space-y-6">
-      <TaskInboxBanner inboxEmail={inboxEmail} />
+      {showDocuments ? <TaskInboxBanner inboxEmail={inboxEmail} /> : null}
 
-      <div className="flex gap-1 rounded-xl border border-line bg-white p-1">
-        <button
-          type="button"
-          className={
-            tab === "documents"
-              ? "flex-1 rounded-lg bg-sea px-3 py-2.5 text-sm font-semibold text-white"
-              : "flex-1 rounded-lg px-3 py-2.5 text-sm font-semibold text-ink-soft hover:text-ink"
-          }
-          onClick={() => setTab("documents")}
-        >
-          Documents
-          {unallocatedDocs > 0 ? (
-            <span className="ml-2 rounded-full bg-white/20 px-1.5 py-0.5 text-xs">
-              {unallocatedDocs}
-            </span>
-          ) : null}
-        </button>
-        <button
-          type="button"
-          className={
-            tab === "queries"
-              ? "flex-1 rounded-lg bg-sea px-3 py-2.5 text-sm font-semibold text-white"
-              : "flex-1 rounded-lg px-3 py-2.5 text-sm font-semibold text-ink-soft hover:text-ink"
-          }
-          onClick={() => setTab("queries")}
-        >
-          Queries
-          {unallocatedQueries > 0 ? (
-            <span className="ml-2 rounded-full bg-white/20 px-1.5 py-0.5 text-xs">
-              {unallocatedQueries}
-            </span>
-          ) : null}
-        </button>
-      </div>
+      {showDocuments ? (
+        <div className="flex gap-1 rounded-xl border border-line bg-white p-1">
+          <button
+            type="button"
+            className={
+              tab === "tasks"
+                ? "flex flex-1 items-center justify-center gap-2 rounded-lg bg-sea px-3 py-2.5 text-sm font-semibold text-white"
+                : "flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-ink-soft hover:text-ink"
+            }
+            onClick={() => setTab("tasks")}
+          >
+            <span>Team tasks</span>
+            {unreadTasks > 0 ? (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold text-white">
+                {unreadTasks}
+              </span>
+            ) : null}
+          </button>
 
-      {tab === "documents" ? (
-        <DocumentsPanel tasks={documents} clients={clients} />
-      ) : (
+          <button
+            type="button"
+            className={
+              tab === "documents"
+                ? "flex flex-1 items-center justify-center gap-2 rounded-lg bg-sea px-3 py-2.5 text-sm font-semibold text-white"
+                : "flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-ink-soft hover:text-ink"
+            }
+            onClick={() => setTab("documents")}
+          >
+            <span>Documents</span>
+            {unallocatedDocs > 0 ? (
+              <span className="rounded-full bg-ink/10 px-1.5 py-0.5 text-xs">
+                {unallocatedDocs}
+              </span>
+            ) : null}
+          </button>
+        </div>
+      ) : null}
+
+      {tab === "tasks" || !showDocuments ? (
         <QueriesPanel
           tasks={queries}
           assignees={assignees}
           commentsByTask={commentsByTask}
+          canManageTasks={canManageTasks}
         />
+      ) : (
+        <DocumentsPanel tasks={documents} clients={clients} />
       )}
     </div>
   );

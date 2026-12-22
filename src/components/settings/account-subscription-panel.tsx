@@ -66,17 +66,32 @@ export function AccountSubscriptionPanel({
     });
   }
 
+  const planSummary = hasPlans
+    ? billing.subscriptions.map((s) => s.label).join(" · ")
+    : "No active subscription";
+
   return (
-    <div className="panel space-y-4 p-5">
-      <div>
-        <h2 className="display text-2xl text-ink">Subscription</h2>
-        <p className="mt-1 text-sm text-ink-soft">
+    <details className="panel group">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 [&::-webkit-details-marker]:hidden">
+        <div>
+          <h2 className="display text-2xl text-ink">Subscription</h2>
+          <p className="mt-1 text-sm text-ink-soft">{planSummary}</p>
+        </div>
+        <span
+          aria-hidden="true"
+          className="text-sm font-semibold text-sea transition-transform group-open:rotate-180"
+        >
+          ▾
+        </span>
+      </summary>
+
+      <div className="space-y-4 border-t border-line p-5">
+        <p className="text-sm text-ink-soft">
           Plan features for this practice. Only the main account holder can
           change the payment card, cancel a trial, or end billing. Card changes
           run through Stripe&apos;s secure billing portal — HydraTax never
           stores full card numbers.
         </p>
-      </div>
 
       {alreadyCanceling && onTrial ? (
         <div className="rounded-xl border border-sea/40 bg-sea/5 px-4 py-3 text-sm text-ink">
@@ -202,6 +217,7 @@ export function AccountSubscriptionPanel({
           Change plan
         </Link>
       </div>
-    </div>
+      </div>
+    </details>
   );
 }

@@ -3,6 +3,7 @@
 import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { moduleAccessLabel } from "@/lib/access";
 import { entitlementsForPlans } from "@/lib/entitlements";
 import {
   isMemoryStore,
@@ -345,7 +346,8 @@ export type AccountProfile = {
   surname: string;
   practiceName: string;
   role: string;
-  moduleAccess: string;
+  /** Human label, e.g. "Full access" or "Payroll + VAT". */
+  accessLabel: string;
 };
 
 export async function getAccountProfile(): Promise<AccountProfile> {
@@ -383,7 +385,7 @@ export async function getAccountProfile(): Promise<AccountProfile> {
     surname,
     practiceName: session.practiceName,
     role: session.role,
-    moduleAccess: session.moduleAccess,
+    accessLabel: moduleAccessLabel(session.moduleAccesses),
   };
 }
 

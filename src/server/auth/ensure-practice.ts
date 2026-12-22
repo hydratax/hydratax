@@ -1,3 +1,8 @@
+import {
+  normaliseModuleAccesses,
+  primaryModuleAccess,
+  type ModuleAccess,
+} from "@/lib/access";
 import { isSupabaseConfigured } from "@/lib/env";
 
 /**
@@ -191,7 +196,7 @@ async function acceptPendingTeamInvite(
   const oldest = new Date(Date.now() - INVITE_MAX_AGE_MS).toISOString();
   const { data: invite } = await admin
     .from("practice_team_invites")
-    .select("id, practice_id, display_name, module_access")
+    .select("id, practice_id, display_name, module_access, module_accesses")
     .is("accepted_at", null)
     .eq("email", email)
     .gte("created_at", oldest)
@@ -211,14 +216,23 @@ async function acceptPendingTeamInvite(
     .select("id");
   if (!claimed?.length) return null;
 
-  const moduleAccess = (invite.module_access as string) || "payroll";
-  const role = moduleAccess === "full" ? "admin" : "practitioner";
+  const inviteAccesses = (invite.module_accesses as ModuleAccess[] | null) ??
+    (invite.module_access
+      ? [invite.module_access as ModuleAccess]
+      : (["payroll"] as ModuleAccess[]));
+  const normalised = normaliseModuleAccesses(inviteAccesses);
+  const accesses: ModuleAccess[] = normalised.length
+    ? normalised
+    : ["payroll"];
+  const moduleAccess = primaryModuleAccess(accesses);
+  const role = accesses.includes("full") ? "admin" : "practitioner";
 
   const { error: memberError } = await admin.from("practice_members").insert({
     practice_id: invite.practice_id,
     user_id: user.id,
     role,
     module_access: moduleAccess,
+    module_accesses: accesses,
     email,
     display_name: invite.display_name,
   });

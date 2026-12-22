@@ -48,7 +48,7 @@ export default async function ClientOverviewPage({
   const session = await requireSession();
   const { id: ref } = await params;
   const { client, slug, clientId } = await loadClientPage(ref);
-  const canInvoices = canAccessModule(session.moduleAccess, "invoices");
+  const canInvoices = canAccessModule(session.moduleAccesses, "invoices");
   const isLtd = client.type === "limited_company";
   const [connection, invoices, ct600Returns, practiceDirectors, emailLogs] =
     await Promise.all([
@@ -226,24 +226,23 @@ export default async function ClientOverviewPage({
             </div>
             <div className="mt-3 grid gap-x-8 gap-y-1 sm:grid-cols-2">
               {identifierCols.map((col, colIdx) => (
-                <dl
-                  key={colIdx}
-                  className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 text-sm"
-                >
+                <dl key={colIdx} className="divide-y divide-line text-sm">
                   {col.map((row) => {
                     const empty = !(row.lines?.length || row.value);
                     return (
                       <div
                         key={row.label}
-                        className="col-span-2 grid grid-cols-subgrid items-start border-t border-line py-1.5 first:border-t-0"
+                        className="flex items-start justify-between gap-x-4 py-1.5"
                       >
-                        <dt className="inline-flex items-center gap-1 whitespace-nowrap text-ink-soft">
+                        <dt className="inline-flex shrink-0 items-center gap-1 text-ink-soft">
                           {row.label}
                           {row.abbr ? <AbbrInfo code={row.abbr} /> : null}
                         </dt>
                         <dd
-                          className={`min-w-0 break-words font-medium ${
-                            row.soft ? "" : "figures tracking-wide"
+                          className={`min-w-0 text-right font-medium ${
+                            row.soft
+                              ? "break-words"
+                              : "whitespace-nowrap figures tracking-wide"
                           } ${empty ? "text-ink-soft" : "text-ink"}`}
                         >
                           {row.lines?.length ? (
@@ -496,7 +495,7 @@ export default async function ClientOverviewPage({
           </div>
         )}
 
-        {canAccessModule(session.moduleAccess, "invoices") && (
+        {canAccessModule(session.moduleAccesses, "invoices") && (
           <InvoiceSummaryCards
             clientId={clientId}
             invoices={invoices}

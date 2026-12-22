@@ -471,3 +471,178 @@ export async function setAgentAuthorisationManualStatus(input: {
   });
   return record;
 }
+
+export type ModuleHmrcAccountInfo = {
+  service: AgentAuthServiceKey;
+  source: "hmrc_live" | "portal";
+  balancePounds: number | null;
+  overduePounds: number | null;
+  liabilities: Array<{
+    type: string;
+    period?: string;
+    due?: string;
+    originalAmount: number;
+    outstandingAmount: number;
+    overdue: boolean;
+  }>;
+  payments: Array<{
+    amount: number;
+    received?: string;
+  }>;
+  portalUrl: string;
+  portalLabel: string;
+  note: string;
+};
+
+/**
+ * Fetch HMRC account balance / overdue payments for an authorised module.
+ * - MTD VAT: queries live HMRC VAT Liabilities & Payments APIs when connected.
+ * - CT / PAYE / SA: returns HMRC agent portal link (HMRC does not expose live
+ *   CT/PAYE account balances via REST API).
+ */
+export async function getModuleHmrcAccountInfo(input: {
+  clientId: string;
+  service: AgentAuthServiceKey;
+}): Promise<ModuleHmrcAccountInfo> {
+  const session = await requireSession();
+  const client = await getClient(input.clientId);
+  if (!client) {
+    throw new Error("Client not found");
+  }
+
+  const portalByService: Record<
+    AgentAuthServiceKey,
+    { url: string; label: string; note: string }
+  > = {
+    mtd_vat: {
+      url: "https://www.tax.service.gov.uk/agent-services-account",
+      label: "Open Agent Services Account",
+      note: "Connect HMRC in Settings to pull live VAT liabilities and payments here.",
+    },
+    mtd_it: {
+      url: "https://www.tax.service.gov.uk/agent-services-account",
+      label: "Open Agent Services Account",
+      note: "Check Self Assessment statements and payments on account in your HMRC Agent Services Account.",
+    },
+    corporation_tax: {
+      url: "https://www.gov.uk/guidance/corporation-tax-for-agents-online-service",
+      label: "Open CT for Agents",
+      note: "View Corporation Tax account balance and overdue payments in HMRC Corporation Tax for Agents.",
+    },
+    paye: {
+      url: "https://www.gov.uk/guidance/payecis-for-agents-online-service",
+      label: "Open PAYE for Agents",
+      note: "View PAYE employer liabilities and overdue payments in HMRC PAYE for Agents.",
+    },
+  };
+
+  const fallback = portalByService[input.service];
+
+  if (input.service === "mtd_vat" && client.vrn?.trim()) {
+    const vrn = client.vrn.replace(/\s+/g, "");
+    const accessToken = await getValidAccessToken(
+      session.practiceId,
+      input.clientId,
+    ).catch(() => null);
+
+    if (accessToken) {
+      try {
+        const { getHmrcConfig } = await import("@/server/hmrc/config");
+        const cfg = getHmrcConfig();
+        const today = new Date();
+        const to = today.toISOString().slice(0, 10);
+        const fromDate = new Date(today);
+        fromDate.setFullYear(fromDate.getFullYear() - 1);
+        const from = fromDate.toISOString().slice(0, 10);
+        const headers = {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/vnd.hmrc.1.0+json",
+        };
+
+        const [liabRes, payRes] = await Promise.all([
+          fetch(
+            `${cfg.apiBase}/organisations/vat/${encodeURIComponent(vrn)}/liabilities?from=${from}&to=${to}`,
+            { headers, cache: "no-store" },
+          ),
+          fetch(
+            `${cfg.apiBase}/organisations/vat/${encodeURIComponent(vrn)}/payments?from=${from}&to=${to}`,
+            { headers, cache: "no-store" },
+          ),
+        ]);
+
+        if (liabRes.ok || payRes.ok) {
+          const liabJson = liabRes.ok
+            ? ((await liabRes.json()) as {
+                liabilities?: Array<{
+                  type?: string;
+                  taxPeriod?: { from?: string; to?: string };
+                  due?: string;
+                  originalAmount?: number;
+                  outstandingAmount?: number;
+                }>;
+              })
+            : { liabilities: [] };
+          const payJson = payRes.ok
+            ? ((await payRes.json()) as {
+                payments?: Array<{ amount?: number; received?: string }>;
+              })
+            : { payments: [] };
+
+          const liabilities = (liabJson.liabilities ?? []).map((l) => {
+            const outstanding = Number(l.outstandingAmount ?? 0);
+            const overdue = Boolean(l.due && l.due < to && outstanding > 0);
+            return {
+              type: l.type ?? "VAT",
+              period:
+                l.taxPeriod?.from && l.taxPeriod?.to
+                  ? `${l.taxPeriod.from} → ${l.taxPeriod.to}`
+                  : undefined,
+              due: l.due,
+              originalAmount: Number(l.originalAmount ?? 0),
+              outstandingAmount: outstanding,
+              overdue,
+            };
+          });
+          const payments = (payJson.payments ?? []).map((p) => ({
+            amount: Number(p.amount ?? 0),
+            received: p.received,
+          }));
+
+          const balancePounds = liabilities.reduce(
+            (sum, l) => sum + l.outstandingAmount,
+            0,
+          );
+          const overduePounds = liabilities
+            .filter((l) => l.overdue)
+            .reduce((sum, l) => sum + l.outstandingAmount, 0);
+
+          return {
+            service: input.service,
+            source: "hmrc_live",
+            balancePounds,
+            overduePounds,
+            liabilities,
+            payments,
+            portalUrl: fallback.url,
+            portalLabel: fallback.label,
+            note: "Live figures from HMRC MTD VAT (last 12 months).",
+          };
+        }
+      } catch {
+        /* fall through to portal fallback */
+      }
+    }
+  }
+
+  return {
+    service: input.service,
+    source: "portal",
+    balancePounds: null,
+    overduePounds: null,
+    liabilities: [],
+    payments: [],
+    portalUrl: fallback.url,
+    portalLabel: fallback.label,
+    note: fallback.note,
+  };
+}

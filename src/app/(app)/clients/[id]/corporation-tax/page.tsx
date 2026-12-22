@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ModuleAuthorisationButton } from "@/components/forms/module-authorisation-button";
 import { listCt600Returns } from "@/server/actions/ct600";
 import { listClientDocuments } from "@/server/actions/documents";
 import { getTaxDraftFromBank, listBankTransactions } from "@/server/actions/bank";
@@ -206,7 +207,12 @@ export default async function CorporationTaxPage({
     })();
 
   return (
-    <div>
+    <div className="space-y-4">
+      <ModuleAuthorisationButton
+        clientId={clientId}
+        service="corporation_tax"
+        record={client.deskProfile?.agentAuthorisations?.corporation_tax}
+      />
       {filedElsewhere ? (
         <div className="mb-4 rounded-xl border border-sea/30 bg-sea/5 px-4 py-3 text-sm text-ink">
           <p className="inline-flex items-center gap-1 font-semibold text-ink">

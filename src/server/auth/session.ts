@@ -6,7 +6,11 @@ import {
   isMemoryStore,
   isSupabaseConfigured,
 } from "@/lib/env";
-import type { ModuleAccess } from "@/lib/access";
+import {
+  normaliseModuleAccesses,
+  primaryModuleAccess,
+  type ModuleAccess,
+} from "@/lib/access";
 import { memoryStore } from "@/server/demo/store";
 
 export type SessionContext = {
@@ -15,6 +19,9 @@ export type SessionContext = {
   practiceId: string;
   practiceName: string;
   role: "owner" | "admin" | "practitioner" | "readonly";
+  /** All modules this user may use (permission checks use this list). */
+  moduleAccesses: ModuleAccess[];
+  /** Primary value (`full` or first module) — for simple full-access checks. */
   moduleAccess: ModuleAccess;
   email: string | null;
   local: boolean;
@@ -31,13 +38,15 @@ function localMemorySession(): SessionContext {
     : null;
 
   if (acting) {
+    const accesses = normaliseModuleAccesses(acting.moduleAccesses);
     return {
       userId: acting.id,
       orgId: memoryStore.practice.clerkOrgId,
       practiceId: memoryStore.practice.id,
       practiceName: memoryStore.practice.name,
       role: acting.role,
-      moduleAccess: acting.moduleAccess,
+      moduleAccesses: accesses,
+      moduleAccess: primaryModuleAccess(accesses),
       email: acting.email,
       local: true,
     };
@@ -49,6 +58,7 @@ function localMemorySession(): SessionContext {
     practiceId: memoryStore.practice.id,
     practiceName: memoryStore.practice.name,
     role: "owner",
+    moduleAccesses: ["full"],
     moduleAccess: "full",
     email: (process.env.ADMIN_EMAIL ?? "").split(",")[0]?.trim() || null,
     local: true,
@@ -141,7 +151,9 @@ export const getOptionalSession = cache(
 
     const { data: membership } = await supabase
       .from("practice_members")
-      .select("practice_id, role, module_access, email, practices(id, name)")
+      .select(
+        "practice_id, role, module_access, module_accesses, email, practices(id, name)",
+      )
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle();
@@ -153,8 +165,15 @@ export const getOptionalSession = cache(
       | undefined;
 
     const practiceRow = Array.isArray(practice) ? practice[0] : practice;
-    const moduleAccess =
-      (membership?.module_access as ModuleAccess | undefined) ?? "full";
+    const storedAccesses = (membership?.module_accesses as ModuleAccess[] | null) ??
+      (membership?.module_access
+        ? [membership.module_access as ModuleAccess]
+        : ["full" as ModuleAccess]);
+    const isAdminRole =
+      membership?.role === "owner" || membership?.role === "admin";
+    const accesses: ModuleAccess[] = isAdminRole
+      ? ["full"]
+      : normaliseModuleAccesses(storedAccesses);
 
     if (practiceRow) {
       return {
@@ -163,10 +182,8 @@ export const getOptionalSession = cache(
         practiceId: practiceRow.id,
         practiceName: practiceRow.name,
         role: (membership?.role as SessionContext["role"]) ?? "owner",
-        moduleAccess:
-          membership?.role === "owner" || membership?.role === "admin"
-            ? "full"
-            : moduleAccess,
+        moduleAccesses: accesses,
+        moduleAccess: primaryModuleAccess(accesses),
         email: user.email ?? membership?.email ?? null,
         local: false,
       };
@@ -181,6 +198,7 @@ export const getOptionalSession = cache(
         practiceId: ensured.practiceId,
         practiceName: ensured.practiceName,
         role: (ensured.role as SessionContext["role"]) || "owner",
+        moduleAccesses: ["full"],
         moduleAccess: "full",
         email: user.email ?? null,
         local: false,
@@ -208,6 +226,7 @@ export const getOptionalSession = cache(
     practiceId: practice.id,
     practiceName: practice.name,
     role: "owner",
+    moduleAccesses: ["full"],
     moduleAccess: "full",
     email: null,
     local: false,
@@ -305,7 +324,7 @@ export async function requireModule(
     ? `/pricing#${pricingHashForModule(module)}`
     : "/pricing#practice";
 
-  if (!canAccessModule(session.moduleAccess, module)) {
+  if (!canAccessModule(session.moduleAccesses, module)) {
     // Team role lock — send them to Pricing / desk rather than a raw error page.
     redirect(isPlanGatedModule(module) ? pricingPath : "/clients");
   }

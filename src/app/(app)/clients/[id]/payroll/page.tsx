@@ -6,6 +6,7 @@ import {
 import { getPayrollDeskSettings } from "@/server/actions/payroll-settings";
 import { requireModule } from "@/server/auth/session";
 import { PayrollWorkspace } from "@/components/forms/payroll-workspace";
+import { ModuleAuthorisationButton } from "@/components/forms/module-authorisation-button";
 import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { loadClientPage } from "@/server/clients/resolve-client-page";
 import { getHmrcConfig } from "@/server/hmrc/config";
@@ -70,6 +71,11 @@ export default async function PayrollPage({
 
   return (
     <div className="space-y-6">
+      <ModuleAuthorisationButton
+        clientId={clientId}
+        service="paye"
+        record={client.deskProfile?.agentAuthorisations?.paye}
+      />
       <PayrollWorkspace
         clientId={clientId}
         clientName={client.name}

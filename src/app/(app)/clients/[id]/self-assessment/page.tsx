@@ -22,6 +22,7 @@ import { SaPersonalBooks } from "@/components/forms/sa-personal-books";
 import { SaDirectorIncomeDesk } from "@/components/forms/sa-director-income-desk";
 import { SaPersonProfile } from "@/components/forms/sa-person-profile";
 import { SaTaxYearWorkspace } from "@/components/forms/sa-tax-year-workspace";
+import { ModuleAuthorisationButton } from "@/components/forms/module-authorisation-button";
 import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { AbbrInfo } from "@/components/desk/abbr-info";
 import { money } from "@/lib/format";
@@ -155,6 +156,12 @@ export default async function SelfAssessmentPage({
 
   return (
     <div className="space-y-8">
+      <ModuleAuthorisationButton
+        clientId={clientId}
+        service="mtd_it"
+        record={client.deskProfile?.agentAuthorisations?.mtd_it}
+        nino={client.nino}
+      />
       {!matchedDirector ? (
         <div>
           <h1 className="display text-3xl text-ink md:text-4xl">

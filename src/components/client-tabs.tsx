@@ -69,14 +69,14 @@ function tabClass(isActive: boolean, isPending: boolean) {
 
 export function ClientTabs({
   clientSlug,
-  moduleAccess = "full",
+  moduleAccesses = ["full"],
   clientType,
   unlockedPlanModules,
 }: {
   clientSlug: string;
   /** @deprecated Active tab is inferred from the URL */
   active?: string;
-  moduleAccess?: ModuleAccess;
+  moduleAccesses?: ModuleAccess[];
   clientType?: string;
   /** Stripe plan modules — locked rails link to Pricing. */
   unlockedPlanModules?: ServiceModule[];
@@ -108,13 +108,13 @@ export function ClientTabs({
     if (tab.key === "sa800" && clientType && clientType !== "partnership") {
       return false;
     }
-    return canAccessModule(moduleAccess, tabKeyToModule(tab.key));
+    return canAccessModule(moduleAccesses, tabKeyToModule(tab.key));
   });
   const visibleBooks = booksItems.filter((tab) =>
-    canAccessModule(moduleAccess, tabKeyToModule(tab.key)),
+    canAccessModule(moduleAccesses, tabKeyToModule(tab.key)),
   );
   const visibleEngagement = engagementItems.filter((tab) =>
-    canAccessModule(moduleAccess, tabKeyToModule(tab.key)),
+    canAccessModule(moduleAccesses, tabKeyToModule(tab.key)),
   );
   const booksActive = visibleBooks.some((t) => t.key === active);
   const engagementActive = visibleEngagement.some((t) => t.key === active);

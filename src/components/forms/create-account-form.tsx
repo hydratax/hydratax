@@ -2,7 +2,10 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { signUpWithSupabase } from "@/server/actions/auth";
+import {
+  acceptTeamInviteWithPassword,
+  signUpWithSupabase,
+} from "@/server/actions/auth";
 import { safeReturnPath } from "@/lib/auth-return";
 import { messageFromUnknown } from "@/lib/action-error";
 import { OrgChTypeahead } from "@/components/forms/org-ch-typeahead";
@@ -117,12 +120,118 @@ export function CreateAccountForm() {
   );
   const ctaId = (searchParams.get("cta") ?? "").trim() || undefined;
   const inviteEmail = (searchParams.get("email") ?? "").trim();
-  const hasInvite = Boolean(searchParams.get("invite") || inviteEmail);
+  const inviteToken = (searchParams.get("invite") ?? "").trim();
+  const hasInvite = Boolean(inviteToken && inviteEmail);
   const [orgType, setOrgType] = useState<(typeof ORG_TYPES)[number]["id"]>(
     "sole_trader",
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  if (hasInvite) {
+    return (
+      <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_24px_60px_-40px_rgba(10,10,10,0.45)]">
+        <div className="bg-sea px-6 py-6 text-white md:px-8">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-100">
+            Team invitation
+          </p>
+          <h1 className="display mt-1 text-3xl md:text-4xl">
+            Set your password
+          </h1>
+          <p className="mt-2 text-white/80">
+            Choose a password for{" "}
+            <span className="font-semibold text-white">{inviteEmail}</span> to
+            open your granted workspace.
+          </p>
+        </div>
+
+        <form
+          className="space-y-6 px-6 py-8 md:px-8"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setError(null);
+            const fd = new FormData(e.currentTarget);
+            startTransition(async () => {
+              try {
+                const result = await acceptTeamInviteWithPassword({
+                  email: inviteEmail,
+                  inviteToken,
+                  password: String(fd.get("password") ?? ""),
+                  confirmPassword: String(fd.get("confirmPassword") ?? ""),
+                });
+                if (!result.ok) {
+                  setError(
+                    isExistingAccountAuthError(result.error)
+                      ? EXISTING_ACCOUNT_SIGN_IN_MESSAGE
+                      : result.error,
+                  );
+                  return;
+                }
+                router.push(result.redirectTo || "/dashboard");
+                router.refresh();
+              } catch (err) {
+                setError(messageFromUnknown(err, "Could not set password"));
+              }
+            });
+          }}
+        >
+          <label className="block text-sm font-semibold text-ink">
+            Email address
+            <input
+              name="email"
+              type="email"
+              value={inviteEmail}
+              readOnly
+              className="mt-1.5 w-full rounded-lg border border-line bg-sand/50 px-3 py-2.5 font-normal text-ink-soft"
+            />
+          </label>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-semibold text-ink">
+              Password <span className="text-danger">*</span>
+              <input
+                name="password"
+                type="password"
+                required
+                minLength={12}
+                maxLength={72}
+                autoComplete="new-password"
+                placeholder="Min. 12 characters"
+                className="mt-1.5 w-full rounded-lg border border-line px-3 py-2.5 font-normal"
+              />
+            </label>
+            <label className="block text-sm font-semibold text-ink">
+              Confirm password <span className="text-danger">*</span>
+              <input
+                name="confirmPassword"
+                type="password"
+                required
+                minLength={12}
+                maxLength={72}
+                autoComplete="new-password"
+                placeholder="Re-enter password"
+                className="mt-1.5 w-full rounded-lg border border-line px-3 py-2.5 font-normal"
+              />
+            </label>
+          </div>
+
+          <FormErrorBanner
+            surface="auth"
+            error={error}
+            title="Could not accept invitation"
+          />
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="btn btn-primary w-full disabled:opacity-60"
+          >
+            {pending ? "Setting password…" : "Set password & continue"}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   const chLookup = orgType === "company" || orgType === "practice";
 

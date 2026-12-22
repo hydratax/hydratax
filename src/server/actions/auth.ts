@@ -98,6 +98,174 @@ function startLocalPracticeTrial(practiceId: string) {
   return startPracticeTrial(practiceId);
 }
 
+const inviteAcceptSchema = z
+  .object({
+    email: z.string().email("Enter a valid email address"),
+    inviteToken: z.string().min(8, "Invalid invitation link"),
+    password: z
+      .string()
+      .min(12, "Use at least 12 characters")
+      .max(72, "Use at most 72 characters"),
+    confirmPassword: z.string(),
+  })
+  .refine((d) => d.password === d.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+function landingPathForAccesses(accesses: string[]): string {
+  if (accesses.includes("full") || accesses.length !== 1) return "/dashboard";
+  switch (accesses[0]) {
+    case "payroll":
+      return "/clients?desk=payroll";
+    case "vat":
+      return "/clients?desk=vat";
+    case "self_assessment":
+      return "/clients?desk=sa";
+    case "corporation_tax":
+      return "/filings/corporation-tax";
+    case "admin":
+      return "/tasks";
+    default:
+      return "/dashboard";
+  }
+}
+
+/**
+ * Invited internal team member: they already belong to the inviting practice
+ * and we have their name/email on the invite, so they only set a password and
+ * go straight to their granted module(s).
+ */
+export async function acceptTeamInviteWithPassword(
+  input: z.infer<typeof inviteAcceptSchema>,
+): Promise<{ ok: true; redirectTo: string } | { ok: false; error: string }> {
+  const parsed = inviteAcceptSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Check your password and try again.",
+    };
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  const { inviteToken, password } = parsed.data;
+
+  if (!isSupabaseConfigured()) {
+    return { ok: true, redirectTo: "/dashboard" };
+  }
+
+  try {
+    const { getSupabaseAdmin } = await import("@/lib/supabase");
+    const admin = getSupabaseAdmin();
+
+    const { data: invite } = await admin
+      .from("practice_team_invites")
+      .select("id, practice_id, display_name, module_access, module_accesses")
+      .eq("token", inviteToken)
+      .ilike("email", email)
+      .is("accepted_at", null)
+      .maybeSingle();
+
+    if (!invite?.practice_id) {
+      return {
+        ok: false,
+        error: "This invitation link has expired or was already used.",
+      };
+    }
+
+    const displayName = (invite.display_name as string | null)?.trim() || email.split("@")[0] || "Team member";
+    const [firstName, ...rest] = displayName.split(/\s+/);
+    const surname = rest.join(" ") || "";
+
+    const { data: created, error: createError } =
+      await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          first_name: firstName,
+          surname,
+        },
+      });
+
+    if (createError || !created.user) {
+      if (createError && isAlreadyRegisteredError(createError.message)) {
+        return existingAccountResult();
+      }
+      return {
+        ok: false,
+        error: createError
+          ? friendlyAuthMessage(createError.message)
+          : "Could not create your account.",
+      };
+    }
+
+    const { normaliseModuleAccesses, primaryModuleAccess } = await import(
+      "@/lib/access"
+    );
+    type Access = import("@/lib/access").ModuleAccess;
+    const rawAccesses =
+      (invite.module_accesses as Access[] | null) ??
+      (invite.module_access
+        ? [invite.module_access as Access]
+        : (["payroll"] as Access[]));
+    const normalised = normaliseModuleAccesses(rawAccesses);
+    const accesses: Access[] = normalised.length ? normalised : ["payroll"];
+    const primary = primaryModuleAccess(accesses);
+    const role = accesses.includes("full") ? "admin" : "practitioner";
+
+    // Mark invite accepted and attach member to the inviting practice.
+    await admin
+      .from("practice_team_invites")
+      .update({ accepted_at: new Date().toISOString() })
+      .eq("id", invite.id);
+
+    // The auth trigger may have created a default owner row; replace with the
+    // invited practice membership so they only see the inviting practice.
+    await admin
+      .from("practice_members")
+      .delete()
+      .eq("user_id", created.user.id);
+
+    const { error: memberError } = await admin.from("practice_members").insert({
+      practice_id: invite.practice_id,
+      user_id: created.user.id,
+      role,
+      module_access: primary,
+      module_accesses: accesses,
+      email,
+      display_name: displayName,
+    });
+    if (memberError) {
+      return { ok: false, error: "Could not join the practice. Ask the owner to re-send the invite." };
+    }
+
+    await admin.from("profiles").upsert({
+      id: created.user.id,
+      email,
+      first_name: firstName || null,
+      surname: surname || null,
+      org_type: "practice",
+    });
+
+    const supabase = await createClient();
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (signInError) {
+      return { ok: true, redirectTo: "/sign-in" };
+    }
+
+    return {
+      ok: true,
+      redirectTo: landingPathForAccesses(accesses),
+    };
+  } catch (err) {
+    console.error("[auth.acceptTeamInvite]", safeErr(err));
+    return { ok: false, error: "Could not complete your invitation." };
+  }
+}
+
 export async function signUpWithSupabase(
   input: z.infer<typeof signUpSchema>,
 ): Promise<AuthActionResult> {
@@ -752,7 +920,11 @@ export async function resendSignupConfirmation(
   }
 }
 
-export async function signOutSupabase() {
+/**
+ * Sign out. Optional `next` (form field) returns the browser to a same-origin
+ * path afterwards, e.g. an invite link the user still needs to accept.
+ */
+export async function signOutSupabase(formData?: FormData) {
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
     await supabase.auth.signOut();
@@ -765,7 +937,13 @@ export async function signOutSupabase() {
   } catch {
     /* ignore */
   }
-  redirect("/");
+  const rawNext = formData?.get("next");
+  const { safeReturnPath } = await import("@/lib/auth-return");
+  redirect(
+    typeof rawNext === "string" && rawNext.length > 0
+      ? safeReturnPath(rawNext, "/")
+      : "/",
+  );
 }
 
 export async function getSupabaseSessionUser() {

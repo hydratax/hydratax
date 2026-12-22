@@ -213,6 +213,11 @@ export function AgentAuthorisationPanel({
                             type="button"
                             className="btn btn-primary text-xs"
                             disabled={pending || Boolean(missingId)}
+                            title={
+                              missingId
+                                ? `Add ${missingId} under Identifiers first`
+                                : undefined
+                            }
                             onClick={() => {
                               if (missingId) return;
                               start(async () => {

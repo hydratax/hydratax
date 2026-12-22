@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { moduleAccessLabel } from "@/lib/access";
 import { requireSession } from "@/server/auth/session";
 import { getAccountProfile } from "@/server/actions/account";
 import { getAccountBillingSummary } from "@/server/actions/billing";
@@ -16,7 +17,7 @@ export default async function AccountSettingsPage() {
     getAccountBillingSummary(),
     getMfaSettings(),
   ]);
-  const canManageTeam = session.moduleAccess === "full";
+  const canManageTeam = session.moduleAccesses.includes("full");
   const isOwner = session.role === "owner";
 
   return (
@@ -58,7 +59,7 @@ export default async function AccountSettingsPage() {
         <div className="panel p-5 text-sm text-ink-soft">
           Your login is limited to{" "}
           <span className="font-medium text-ink">
-            {session.moduleAccess.replace("_", " ")}
+            {moduleAccessLabel(session.moduleAccesses)}
           </span>
           . Ask the practice owner if you need different access.
         </div>

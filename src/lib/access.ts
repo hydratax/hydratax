@@ -4,7 +4,8 @@ export type ModuleAccess =
   | "vat"
   | "corporation_tax"
   | "invoices"
-  | "self_assessment";
+  | "self_assessment"
+  | "admin";
 
 export const MODULE_ACCESS_OPTIONS: {
   value: ModuleAccess;
@@ -40,6 +41,11 @@ export const MODULE_ACCESS_OPTIONS: {
     value: "self_assessment",
     label: "Self Assessment only",
     blurb: "SA100 / personal tax for every client — no VAT, CT or payroll.",
+  },
+  {
+    value: "admin",
+    label: "Admin",
+    blurb: "Tasks & internal team chat only — allocate tasks to team members, no tax filings.",
   },
 ];
 
@@ -111,18 +117,59 @@ const BY_ACCESS: Record<ModuleAccess, AppModule[]> = {
     "communications",
     "clients",
   ],
+  admin: ["overview", "tasks", "communications"],
 };
 
 export function modulesForAccess(access: ModuleAccess): Set<AppModule> {
   return new Set(BY_ACCESS[access] ?? BY_ACCESS.full);
 }
 
+/** Team members may hold several modules (e.g. VAT + PAYE). "full" is exclusive. */
+export function normaliseModuleAccesses(
+  input: readonly ModuleAccess[] | null | undefined,
+): ModuleAccess[] {
+  const valid = new Set(MODULE_ACCESS_OPTIONS.map((o) => o.value));
+  const list = [...new Set(input ?? [])].filter((v) => valid.has(v));
+  if (list.includes("full")) return ["full"];
+  return list;
+}
+
+/** Single legacy value kept in `module_access` (first module, or full). */
+export function primaryModuleAccess(
+  list: readonly ModuleAccess[] | null | undefined,
+): ModuleAccess {
+  const norm = normaliseModuleAccesses(list);
+  if (norm.includes("full")) return "full";
+  return norm[0] ?? "payroll";
+}
+
+const SHORT_MODULE_LABEL: Record<ModuleAccess, string> = {
+  full: "Full access",
+  payroll: "Payroll",
+  vat: "VAT",
+  corporation_tax: "Corporation Tax",
+  invoices: "Invoices",
+  self_assessment: "Self Assessment",
+  admin: "Admin",
+};
+
+/** Human label for one or more modules, e.g. "Payroll + VAT" or "Full access". */
+export function moduleAccessLabel(
+  list: readonly ModuleAccess[] | null | undefined,
+): string {
+  const norm = normaliseModuleAccesses(list);
+  if (norm.length === 0) return "No access";
+  if (norm.includes("full")) return "Full access";
+  return norm.map((v) => SHORT_MODULE_LABEL[v]).join(" + ");
+}
+
 export function canAccessModule(
-  access: ModuleAccess,
+  access: ModuleAccess | readonly ModuleAccess[],
   module: AppModule,
 ): boolean {
-  if (access === "full") return true;
-  return modulesForAccess(access).has(module);
+  const list = Array.isArray(access) ? access : [access as ModuleAccess];
+  if (list.includes("full")) return true;
+  return list.some((a) => modulesForAccess(a).has(module));
 }
 
 /**
@@ -131,18 +178,15 @@ export function canAccessModule(
  */
 export function canRefreshCompaniesHouse(session: {
   role: "owner" | "admin" | "practitioner" | "readonly";
-  moduleAccess: ModuleAccess;
+  moduleAccesses: ModuleAccess[];
 }): boolean {
   if (session.role === "readonly") return false;
   if (session.role === "owner" || session.role === "admin") return true;
-  return (
-    session.moduleAccess === "full" ||
-    session.moduleAccess === "corporation_tax"
-  );
+  return canAccessModule(session.moduleAccesses, "corporation_tax");
 }
 
 export function assertModuleAccess(
-  access: ModuleAccess,
+  access: ModuleAccess | readonly ModuleAccess[],
   module: AppModule,
 ): void {
   if (!canAccessModule(access, module)) {

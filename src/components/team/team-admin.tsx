@@ -10,10 +10,71 @@ import {
 } from "@/server/actions/team";
 import {
   MODULE_ACCESS_OPTIONS,
+  moduleAccessLabel,
+  normaliseModuleAccesses,
   type ModuleAccess,
 } from "@/lib/access";
 import type { MemoryTeamMember } from "@/server/demo/store";
 import { FormErrorBanner } from "@/components/forms/form-error-banner";
+import { ActionToast } from "@/components/ui/action-toast";
+
+/** One rule for every access picker: "Full access" is exclusive; other modules combine. */
+function nextAccesses(current: ModuleAccess[], toggled: ModuleAccess): ModuleAccess[] {
+  let next: ModuleAccess[];
+  if (toggled === "full") {
+    next = current.includes("full") ? [] : ["full"];
+  } else if (current.includes(toggled)) {
+    next = current.filter((v) => v !== toggled);
+  } else {
+    next = [...current.filter((v) => v !== "full"), toggled];
+  }
+  const order = MODULE_ACCESS_OPTIONS.map((o) => o.value);
+  return order.filter((v) => next.includes(v));
+}
+
+function AccessChecklist({
+  value,
+  onChange,
+  disabled,
+  columns = 2,
+}: {
+  value: ModuleAccess[];
+  onChange: (next: ModuleAccess[]) => void;
+  disabled?: boolean;
+  columns?: 1 | 2;
+}) {
+  return (
+    <div
+      className={`grid gap-2 ${columns === 2 ? "sm:grid-cols-2" : ""}`}
+      role="group"
+      aria-label="Module access"
+    >
+      {MODULE_ACCESS_OPTIONS.map((o) => {
+        const checked = value.includes(o.value);
+        return (
+          <label
+            key={o.value}
+            className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm ${
+              checked ? "border-sea bg-sea/5" : "border-line"
+            } ${disabled ? "opacity-60" : ""}`}
+          >
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-sea"
+              checked={checked}
+              disabled={disabled}
+              onChange={() => onChange(nextAccesses(value, o.value))}
+            />
+            <span>
+              <span className="font-semibold text-ink">{o.label}</span>
+              <span className="mt-0.5 block text-ink-soft">{o.blurb}</span>
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
 
 export function TeamAdmin({
   members,
@@ -27,25 +88,33 @@ export function TeamAdmin({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [access, setAccess] = useState<ModuleAccess>("payroll");
+  const [toast, setToast] = useState<string | null>(null);
+  const [accesses, setAccesses] = useState<ModuleAccess[]>(["payroll"]);
 
   return (
     <div className="space-y-8">
+      <ActionToast message={toast} onClose={() => setToast(null)} />
       <form
         className="panel space-y-4 p-6"
         onSubmit={(e) => {
           e.preventDefault();
-          const fd = new FormData(e.currentTarget);
+          const form = e.currentTarget;
+          const fd = new FormData(form);
           setError(null);
           start(async () => {
             try {
-              await addTeamMember({
+              const member = await addTeamMember({
                 name: String(fd.get("name") ?? ""),
                 email: String(fd.get("email") ?? ""),
-                moduleAccess: access,
+                moduleAccesses: accesses,
               });
-              e.currentTarget.reset();
-              setAccess("payroll");
+              form.reset();
+              setAccesses(["payroll"]);
+              setToast(
+                member.id.startsWith("invite:")
+                  ? `Invite sent to ${member.email}.`
+                  : `Added ${member.name} to the team.`,
+              );
               router.refresh();
             } catch (err) {
               setError(err instanceof Error ? err.message : "Failed");
@@ -55,9 +124,9 @@ export function TeamAdmin({
       >
         <h2 className="display text-2xl text-ink">Invite team member</h2>
         <p className="text-sm text-ink-soft">
-          Choose payroll, VAT, corporation tax, invoices, or Self Assessment.
-          If they already have a HydraTax login we add them now; otherwise we
-          email a create-account link to this address.
+          Tick every module they should use. If they already have a HydraTax
+          login we add them now; otherwise we email a create-account link to
+          this address.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm font-semibold text-ink">
@@ -76,33 +145,20 @@ export function TeamAdmin({
         </div>
         <fieldset>
           <legend className="text-sm font-semibold text-ink">Access</legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {MODULE_ACCESS_OPTIONS.filter((o) => o.value !== "full").map(
-              (o) => (
-                <label
-                  key={o.value}
-                  className={`cursor-pointer rounded-lg border p-3 text-sm ${
-                    access === o.value
-                      ? "border-sea bg-sea/5"
-                      : "border-line"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    className="sr-only"
-                    name="moduleAccess"
-                    checked={access === o.value}
-                    onChange={() => setAccess(o.value)}
-                  />
-                  <span className="font-semibold text-ink">{o.label}</span>
-                  <span className="mt-0.5 block text-ink-soft">{o.blurb}</span>
-                </label>
-              ),
-            )}
+          <div className="mt-2">
+            <AccessChecklist
+              value={accesses}
+              onChange={setAccesses}
+              disabled={pending}
+            />
           </div>
         </fieldset>
         <FormErrorBanner error={error} />
-        <button type="submit" className="btn btn-primary" disabled={pending}>
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={pending || accesses.length === 0}
+        >
           {pending ? "Sending…" : "Invite member"}
         </button>
       </form>
@@ -135,26 +191,27 @@ export function TeamAdmin({
                   <p className="text-xs text-ink-soft">{m.email}</p>
                 </td>
                 <td className="px-4 py-3">
-                  <select
-                    className="input py-1 text-xs"
-                    disabled={!m.active || pending}
-                    value={m.moduleAccess}
-                    onChange={(e) =>
-                      start(async () => {
-                        await updateTeamMemberAccess(
-                          m.id,
-                          e.target.value as ModuleAccess,
-                        );
-                        router.refresh();
-                      })
-                    }
-                  >
-                    {MODULE_ACCESS_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                  <details className="group min-w-[14rem]">
+                    <summary className="input cursor-pointer list-none py-1 text-xs">
+                      {moduleAccessLabel(m.moduleAccesses)}
+                    </summary>
+                    <div className="mt-2 w-[22rem] max-w-[90vw] rounded-lg border border-line bg-paper p-3 shadow-sm">
+                      <AccessChecklist
+                        columns={1}
+                        value={m.moduleAccesses}
+                        disabled={!m.active || pending}
+                        onChange={(next) =>
+                          start(async () => {
+                            const list = normaliseModuleAccesses(next);
+                            if (list.length === 0) return;
+                            await updateTeamMemberAccess(m.id, list);
+                            setToast(`Access updated for ${m.name}.`);
+                            router.refresh();
+                          })
+                        }
+                      />
+                    </div>
+                  </details>
                 </td>
                 <td className="px-4 py-3">
                   <span
@@ -201,6 +258,7 @@ export function TeamAdmin({
                         onClick={() =>
                           start(async () => {
                             await deactivateTeamMember(m.id);
+                            setToast(`Removed ${m.name} from the team.`);
                             router.refresh();
                           })
                         }

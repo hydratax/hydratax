@@ -187,7 +187,8 @@ export type MemoryTeamMember = {
   email: string;
   name: string;
   role: "owner" | "admin" | "practitioner" | "readonly";
-  moduleAccess: import("@/lib/access").ModuleAccess;
+  /** Modules this member may use (one or more; `full` is exclusive). */
+  moduleAccesses: import("@/lib/access").ModuleAccess[];
   active: boolean;
   createdAt: string;
 };

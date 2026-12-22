@@ -55,7 +55,7 @@ export function LearnerbeeCoachBubble() {
     view.mode === "playbook" ? view.playbook.steps.length : 0;
 
   return (
-    <div className="pointer-events-none fixed bottom-5 right-4 z-[60] flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
+    <div className="pointer-events-none fixed bottom-5 left-4 z-[60] flex flex-col items-start gap-3 sm:bottom-6 sm:left-6">
       {open ? (
         <div
           ref={panelRef}

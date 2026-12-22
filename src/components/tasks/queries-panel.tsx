@@ -1,35 +1,78 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   addTaskComment,
-  allocateQueryToMember,
+  allocateTaskToMembers,
+  createTeamTask,
   markTaskDone,
+  markTaskNotificationsRead,
+  updateTaskMeta,
 } from "@/server/actions/tasks";
-import type {
-  PracticeTask,
-  PracticeTaskComment,
+import {
+  TASK_URGENCY_OPTIONS,
+  type PracticeTask,
+  type PracticeTaskComment,
+  type TaskUrgency,
 } from "@/lib/practice-tasks";
+import { ActionToast } from "@/components/ui/action-toast";
 
 type Assignee = { userId: string; name: string; email: string };
+
+function urgencyOption(u: TaskUrgency | undefined) {
+  return (
+    TASK_URGENCY_OPTIONS.find((o) => o.value === (u ?? "normal")) ??
+    TASK_URGENCY_OPTIONS[1]
+  );
+}
+
+function formatDueDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function isOverdue(iso: string | null | undefined, status: string): boolean {
+  if (!iso || status === "done" || status === "cancelled") return false;
+  const today = new Date().toISOString().slice(0, 10);
+  return iso < today;
+}
 
 export function QueriesPanel({
   tasks,
   assignees,
   commentsByTask,
+  canManageTasks = false,
 }: {
   tasks: PracticeTask[];
   assignees: Assignee[];
   commentsByTask: Record<string, PracticeTaskComment[]>;
+  canManageTasks?: boolean;
 }) {
-  const [filter, setFilter] = useState<"unallocated" | "allocated" | "all">(
-    "unallocated",
+  const router = useRouter();
+  const [filter, setFilter] = useState<"all" | "allocated" | "unallocated">(
+    "all",
   );
   const [openId, setOpenId] = useState<string | null>(null);
-  const [selections, setSelections] = useState<Record<string, string>>({});
+  const [showCreate, setShowCreate] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newBody, setNewBody] = useState("");
+  const [newUrgency, setNewUrgency] = useState<TaskUrgency>("normal");
+  const [newDueDate, setNewDueDate] = useState("");
+  const [newAssignees, setNewAssignees] = useState<string[]>([]);
+  const [selections, setSelections] = useState<Record<string, string[]>>({});
+  const [metaEdits, setMetaEdits] = useState<
+    Record<string, { urgency: TaskUrgency; dueDate: string }>
+  >({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [toast, setToast] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
 
   const visible = useMemo(() => {
     if (filter === "all") return tasks;
@@ -39,18 +82,69 @@ export function QueriesPanel({
     return tasks.filter((t) => t.status === "allocated" || t.status === "done");
   }, [tasks, filter]);
 
-  function allocate(taskId: string) {
-    const assigneeUserId = selections[taskId];
-    if (!assigneeUserId) {
-      setError("Choose a team member first.");
-      return;
+  function toggleInList(list: string[], uid: string): string[] {
+    return list.includes(uid) ? list.filter((x) => x !== uid) : [...list, uid];
+  }
+
+  function selectedForTask(task: PracticeTask): string[] {
+    if (selections[task.id]) return selections[task.id];
+    if (task.assigneeUserIds?.length) return task.assigneeUserIds;
+    return task.assigneeUserId ? [task.assigneeUserId] : [];
+  }
+
+  function handleOpen(task: PracticeTask) {
+    const nextOpen = openId === task.id ? null : task.id;
+    setOpenId(nextOpen);
+    if (nextOpen && (task.unreadCount ?? 0) > 0) {
+      startTransition(async () => {
+        await markTaskNotificationsRead(task.id);
+        router.refresh();
+      });
     }
-    setError(null);
+  }
+
+  function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
     startTransition(async () => {
       try {
-        await allocateQueryToMember({ taskId, assigneeUserId });
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not allocate.");
+        await createTeamTask({
+          title: newTitle.trim(),
+          body: newBody.trim() || undefined,
+          assigneeUserIds: newAssignees,
+          urgency: newUrgency,
+          dueDate: newDueDate || undefined,
+        });
+        setNewTitle("");
+        setNewBody("");
+        setNewUrgency("normal");
+        setNewDueDate("");
+        setNewAssignees([]);
+        setShowCreate(false);
+        setToast(
+          newAssignees.length
+            ? `Task created and assigned to ${newAssignees.length} team member${newAssignees.length === 1 ? "" : "s"}.`
+            : "Task created.",
+        );
+        router.refresh();
+      } catch (err) {
+        setToast(err instanceof Error ? err.message : "Could not create task.");
+      }
+    });
+  }
+
+  function allocate(task: PracticeTask) {
+    const ids = selectedForTask(task);
+    if (!ids.length) return;
+    startTransition(async () => {
+      try {
+        await allocateTaskToMembers({ taskId: task.id, assigneeUserIds: ids });
+        setToast(
+          `Assigned to ${ids.length} team member${ids.length === 1 ? "" : "s"}.`,
+        );
+        router.refresh();
+      } catch (err) {
+        setToast(err instanceof Error ? err.message : "Could not allocate.");
       }
     });
   }
@@ -58,86 +152,259 @@ export function QueriesPanel({
   function postComment(taskId: string) {
     const body = (drafts[taskId] ?? "").trim();
     if (!body) return;
-    setError(null);
     startTransition(async () => {
       try {
         await addTaskComment({ taskId, body });
         setDrafts((d) => ({ ...d, [taskId]: "" }));
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not comment.");
+        setToast("Progress comment posted.");
+        router.refresh();
+      } catch (err) {
+        setToast(err instanceof Error ? err.message : "Could not comment.");
       }
     });
   }
 
   return (
     <div className="space-y-4">
+      <ActionToast message={toast} onClose={() => setToast(null)} />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-soft">
-          Assign queries to a team member. Allocator and assignee can keep a
-          comment thread on each query.
+          Create and allocate tasks to one or more team members. Everyone
+          assigned gets notified and can post progress updates.
         </p>
-        <div className="flex gap-1 rounded-lg border border-line bg-white p-1 text-xs">
-          {(
-            [
-              ["unallocated", "Unallocated"],
-              ["allocated", "Allocated"],
-              ["all", "All"],
-            ] as const
-          ).map(([key, label]) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {canManageTasks ? (
             <button
-              key={key}
               type="button"
-              className={
-                filter === key
-                  ? "rounded-md bg-sea px-2.5 py-1 font-semibold text-white"
-                  : "rounded-md px-2.5 py-1 text-ink-soft hover:text-ink"
-              }
-              onClick={() => setFilter(key)}
+              className="btn btn-primary text-sm"
+              onClick={() => setShowCreate((s) => !s)}
             >
-              {label}
+              {showCreate ? "Close" : "+ New task"}
             </button>
-          ))}
+          ) : null}
+          <div className="flex gap-1 rounded-lg border border-line bg-white p-1 text-xs">
+            {(
+              [
+                ["all", "All"],
+                ["allocated", "Assigned"],
+                ["unallocated", "Unallocated"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={
+                  filter === key
+                    ? "rounded-md bg-sea px-2.5 py-1 font-semibold text-white"
+                    : "rounded-md px-2.5 py-1 text-ink-soft hover:text-ink"
+                }
+                onClick={() => setFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-          {error}
-        </p>
+      {canManageTasks && showCreate ? (
+        <form
+          onSubmit={handleCreate}
+          className="panel space-y-4 border-sea/30 p-5"
+        >
+          <h3 className="font-semibold text-ink">New team task</h3>
+          <div className="space-y-3">
+            <label className="block text-sm font-semibold text-ink">
+              Task title
+              <input
+                type="text"
+                required
+                className="input mt-1 font-normal"
+                placeholder="e.g. Prepare April payroll for Acme Ltd"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm font-semibold text-ink">
+              Details
+              <textarea
+                className="input mt-1 min-h-[4.5rem] font-normal"
+                placeholder="Instructions, deadlines, or client notes…"
+                value={newBody}
+                onChange={(e) => setNewBody(e.target.value)}
+              />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <fieldset>
+                <legend className="text-sm font-semibold text-ink">
+                  Urgency
+                </legend>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {TASK_URGENCY_OPTIONS.map((opt) => {
+                    const active = newUrgency === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setNewUrgency(opt.value)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? `${opt.badgeClass} ring-2 ring-sea/30`
+                            : "border-line bg-white text-ink-soft hover:text-ink"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <label className="block text-sm font-semibold text-ink">
+                Deadline
+                <input
+                  type="date"
+                  className="input mt-1.5 font-normal"
+                  value={newDueDate}
+                  onChange={(e) => setNewDueDate(e.target.value)}
+                />
+              </label>
+            </div>
+            <fieldset>
+              <legend className="text-sm font-semibold text-ink">
+                Assign to team members (select one or more)
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {assignees.map((a) => {
+                  const checked = newAssignees.includes(a.userId);
+                  return (
+                    <label
+                      key={a.userId}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                        checked
+                          ? "border-sea bg-sea/10 text-sea"
+                          : "border-line bg-white text-ink"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="accent-sea"
+                        checked={checked}
+                        onChange={() =>
+                          setNewAssignees((prev) =>
+                            toggleInList(prev, a.userId),
+                          )
+                        }
+                      />
+                      <span>{a.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              className="btn btn-primary text-sm"
+              disabled={pending || !newTitle.trim()}
+            >
+              {pending ? "Saving…" : "Create & notify"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost text-sm"
+              onClick={() => setShowCreate(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
       ) : null}
 
       {visible.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-4 py-10 text-center text-sm text-ink-soft">
-          No queries yet. Forward a question email to your Tasks address.
+          No tasks yet. Click <strong>+ New task</strong> above or forward a
+          query email to your Tasks address.
         </div>
       ) : (
         <ul className="space-y-3">
           {visible.map((task) => {
             const open = openId === task.id;
             const comments = commentsByTask[task.id] ?? [];
+            const assignedIds = selectedForTask(task);
+            const names = task.assigneeNames?.length
+              ? task.assigneeNames
+              : task.assigneeName
+                ? [task.assigneeName]
+                : [];
+            const unread = task.unreadCount ?? 0;
+
             return (
               <li
                 key={task.id}
-                className="rounded-xl border border-line bg-white/80 p-4"
+                className={`rounded-xl border bg-white/80 p-4 ${
+                  unread > 0 ? "border-emerald-500/60" : "border-line"
+                }`}
               >
                 <button
                   type="button"
                   className="flex w-full flex-wrap items-start justify-between gap-3 text-left"
-                  onClick={() => setOpenId(open ? null : task.id)}
+                  onClick={() => handleOpen(task)}
                 >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink">{task.title}</p>
-                    <p className="mt-1 line-clamp-2 text-sm text-ink-soft">
-                      {task.body}
-                    </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-ink">{task.title}</p>
+                      {(() => {
+                        const urg = urgencyOption(task.urgency);
+                        return (
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${urg.badgeClass}`}
+                          >
+                            {urg.label}
+                          </span>
+                        );
+                      })()}
+                      {task.dueDate ? (
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                            isOverdue(task.dueDate, task.status)
+                              ? "border-red-300 bg-red-50 text-red-800"
+                              : "border-line bg-sand/60 text-ink-soft"
+                          }`}
+                        >
+                          {isOverdue(task.dueDate, task.status)
+                            ? `Overdue · ${formatDueDate(task.dueDate)}`
+                            : `Due ${formatDueDate(task.dueDate)}`}
+                        </span>
+                      ) : null}
+                      {unread > 0 ? (
+                        <span className="inline-flex items-center rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                          {unread} new
+                        </span>
+                      ) : null}
+                    </div>
+                    {task.body ? (
+                      <p className="mt-1 line-clamp-2 text-sm text-ink-soft">
+                        {task.body}
+                      </p>
+                    ) : null}
+                    {names.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {names.map((n) => (
+                          <span
+                            key={n}
+                            className="rounded-full bg-sea/10 px-2 py-0.5 text-[11px] font-semibold text-sea"
+                          >
+                            {n}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                     <p className="mt-2 text-xs text-ink-soft">
-                      From {task.fromAddress ?? "unknown"} ·{" "}
                       {new Date(task.createdAt).toLocaleString("en-GB")}
-                      {task.assigneeName
-                        ? ` · Assigned to ${task.assigneeName}`
-                        : ""}
                       {comments.length
-                        ? ` · ${comments.length} comment${comments.length === 1 ? "" : "s"}`
+                        ? ` · ${comments.length} progress comment${comments.length === 1 ? "" : "s"}`
                         : ""}
                     </p>
                   </div>
@@ -148,44 +415,156 @@ export function QueriesPanel({
 
                 {open ? (
                   <div className="mt-4 space-y-4 border-t border-line pt-4">
-                    {task.status === "unallocated" ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          className="input min-w-[12rem] flex-1 text-sm"
-                          value={selections[task.id] ?? ""}
-                          onChange={(e) =>
-                            setSelections((s) => ({
-                              ...s,
-                              [task.id]: e.target.value,
-                            }))
-                          }
-                        >
-                          <option value="">Allocate to team member…</option>
-                          {assignees.map((a) => (
-                            <option key={a.userId} value={a.userId}>
-                              {a.name}
-                              {a.email ? ` (${a.email})` : ""}
-                            </option>
-                          ))}
-                        </select>
+                    {canManageTasks && task.status !== "done" ? (
+                      <div className="grid gap-3 rounded-lg border border-line/80 bg-paper/50 p-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-sea">
+                            Urgency
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {TASK_URGENCY_OPTIONS.map((opt) => {
+                              const currentUrgency =
+                                metaEdits[task.id]?.urgency ??
+                                task.urgency ??
+                                "normal";
+                              const active = currentUrgency === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() =>
+                                    setMetaEdits((m) => ({
+                                      ...m,
+                                      [task.id]: {
+                                        urgency: opt.value,
+                                        dueDate:
+                                          m[task.id]?.dueDate ??
+                                          task.dueDate ??
+                                          "",
+                                      },
+                                    }))
+                                  }
+                                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                                    active
+                                      ? `${opt.badgeClass} ring-2 ring-sea/30`
+                                      : "border-line bg-white text-ink-soft hover:text-ink"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-sea">
+                          Deadline
+                          <input
+                            type="date"
+                            className="input mt-1.5 py-1 text-xs font-normal"
+                            value={
+                              metaEdits[task.id]?.dueDate ?? task.dueDate ?? ""
+                            }
+                            onChange={(e) =>
+                              setMetaEdits((m) => ({
+                                ...m,
+                                [task.id]: {
+                                  urgency:
+                                    m[task.id]?.urgency ??
+                                    task.urgency ??
+                                    "normal",
+                                  dueDate: e.target.value,
+                                },
+                              }))
+                            }
+                          />
+                        </label>
                         <button
                           type="button"
-                          className="btn btn-primary text-sm"
+                          className="btn btn-secondary text-xs"
                           disabled={pending}
-                          onClick={() => allocate(task.id)}
+                          onClick={() => {
+                            const draft = metaEdits[task.id] ?? {
+                              urgency: task.urgency ?? "normal",
+                              dueDate: task.dueDate ?? "",
+                            };
+                            startTransition(async () => {
+                              try {
+                                await updateTaskMeta({
+                                  taskId: task.id,
+                                  urgency: draft.urgency,
+                                  dueDate: draft.dueDate || undefined,
+                                });
+                                setToast("Urgency & deadline updated.");
+                                router.refresh();
+                              } catch (err) {
+                                setToast(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Could not update.",
+                                );
+                              }
+                            });
+                          }}
                         >
-                          Allocate
+                          Save
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {canManageTasks && task.status !== "done" ? (
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-sea">
+                          Assigned team members
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {assignees.map((a) => {
+                            const checked = assignedIds.includes(a.userId);
+                            return (
+                              <label
+                                key={a.userId}
+                                className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                                  checked
+                                    ? "border-sea bg-sea/10 text-sea"
+                                    : "border-line bg-white text-ink"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="accent-sea"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setSelections((s) => ({
+                                      ...s,
+                                      [task.id]: toggleInList(
+                                        assignedIds,
+                                        a.userId,
+                                      ),
+                                    }))
+                                  }
+                                />
+                                <span>{a.name}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary text-xs"
+                          disabled={pending || assignedIds.length === 0}
+                          onClick={() => allocate(task)}
+                        >
+                          Save assignees
                         </button>
                       </div>
                     ) : null}
 
                     <div className="space-y-2">
                       <p className="text-xs font-semibold uppercase tracking-[0.12em] text-sea">
-                        Comments
+                        Progress comments
                       </p>
                       {comments.length === 0 ? (
                         <p className="text-sm text-ink-soft">
-                          No comments yet.
+                          No progress updates yet.
                         </p>
                       ) : (
                         <ul className="space-y-2">
@@ -212,7 +591,7 @@ export function QueriesPanel({
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <textarea
                           className="input min-h-[4.5rem] flex-1 text-sm"
-                          placeholder="Add a comment…"
+                          placeholder="Post a progress update…"
                           value={drafts[task.id] ?? ""}
                           onChange={(e) =>
                             setDrafts((d) => ({
@@ -224,7 +603,7 @@ export function QueriesPanel({
                         <button
                           type="button"
                           className="btn btn-secondary self-end text-sm"
-                          disabled={pending}
+                          disabled={pending || !(drafts[task.id] ?? "").trim()}
                           onClick={() => postComment(task.id)}
                         >
                           Post
@@ -241,10 +620,12 @@ export function QueriesPanel({
                           startTransition(async () => {
                             try {
                               await markTaskDone({ taskId: task.id });
-                            } catch (e) {
-                              setError(
-                                e instanceof Error
-                                  ? e.message
+                              setToast("Task marked done.");
+                              router.refresh();
+                            } catch (err) {
+                              setToast(
+                                err instanceof Error
+                                  ? err.message
                                   : "Could not update.",
                               );
                             }

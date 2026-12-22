@@ -1,45 +1,73 @@
+import { canAccessModule, moduleAccessLabel } from "@/lib/access";
 import { requireSession } from "@/server/auth/session";
 import { isPlatformAdmin } from "@/server/auth/admin";
 import { isPresentationDemoMode } from "@/server/demo/presentation-mode";
+import { getUnreadTaskAndChatCount } from "@/server/actions/tasks";
 import { AppShellHeader } from "@/components/app-shell-header";
 import { DeskBackButton } from "@/components/desk-back-button";
 import { LearnerbeeCoachBubble } from "@/components/learnerbee/coach-bubble";
+import { TeamChatBubble } from "@/components/tasks/team-chat-bubble";
 
 export async function AppShell({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
-  const full = session.moduleAccess === "full";
+  const full = session.moduleAccesses.includes("full");
+  const isAdminTasksOnly =
+    !full &&
+    session.moduleAccesses.length === 1 &&
+    session.moduleAccesses[0] === "admin";
   const admin = isPlatformAdmin(session.email);
-  const presentationDemo = admin ? await isPresentationDemoMode() : false;
+  const [presentationDemo, unread] = await Promise.all([
+    admin ? isPresentationDemoMode() : Promise.resolve(false),
+    getUnreadTaskAndChatCount().catch(() => ({ tasks: 0, chat: 0, total: 0 })),
+  ]);
 
-  /** Filing rails — keep VAT / SA / PAYE as top-level items (do not strip). */
-  const serviceItems = [
-    { href: "/filings", label: "Overview" },
-    { href: "/filings/corporation-tax", label: "Corporation Tax" },
-    { href: "/clients?desk=vat", label: "VAT" },
-    { href: "/clients?desk=sa", label: "Self Assessment" },
-    { href: "/clients?desk=payroll", label: "PAYE" },
-    ...(full
-      ? [
-          {
-            label: "Companies House",
-            children: [
+  /** Filing rails — filtered to the modules this user has access to. */
+  const serviceItems = isAdminTasksOnly
+    ? []
+    : [
+        { href: "/filings", label: "Overview" },
+        ...(canAccessModule(session.moduleAccesses, "corporation_tax")
+          ? [{ href: "/filings/corporation-tax", label: "Corporation Tax" }]
+          : []),
+        ...(canAccessModule(session.moduleAccesses, "vat")
+          ? [{ href: "/clients?desk=vat", label: "VAT" }]
+          : []),
+        ...(canAccessModule(session.moduleAccesses, "self_assessment")
+          ? [{ href: "/clients?desk=sa", label: "Self Assessment" }]
+          : []),
+        ...(canAccessModule(session.moduleAccesses, "payroll")
+          ? [{ href: "/clients?desk=payroll", label: "PAYE" }]
+          : []),
+        ...(full
+          ? [
               {
-                href: "/filings/confirmation-statement",
-                label: "Confirmation Statement",
+                label: "Companies House",
+                children: [
+                  {
+                    href: "/filings/confirmation-statement",
+                    label: "Confirmation Statement",
+                  },
+                  {
+                    href: "/filings/annual-accounts",
+                    label: "Annual accounts",
+                  },
+                  {
+                    href: "/company-secretarial",
+                    label: "Company Secretarial",
+                  },
+                ],
               },
-              { href: "/filings/annual-accounts", label: "Annual accounts" },
-              { href: "/company-secretarial", label: "Company Secretarial" },
-            ],
-          },
-        ]
-      : []),
-  ];
+            ]
+          : []),
+      ];
 
-  const links = [
-    { href: "/", label: "Home" },
-    { href: "/dashboard", label: "Dashboard" },
-    { href: "/support", label: "Support" },
-  ];
+  const links = isAdminTasksOnly
+    ? [{ href: "/support", label: "Support" }]
+    : [
+        { href: "/", label: "Home" },
+        { href: "/dashboard", label: "Dashboard" },
+        { href: "/support", label: "Support" },
+      ];
 
   return (
     <div className="min-h-screen">
@@ -47,10 +75,9 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         serviceItems={serviceItems}
         links={links}
         accessBadge={
-          session.moduleAccess !== "full"
-            ? session.moduleAccess.replace("_", " ")
-            : null
+          !full ? moduleAccessLabel(session.moduleAccesses) : null
         }
+        unreadTasksCount={unread.total}
         userEmail={session.email}
         canManageTeam={full}
         canViewLogs={session.role === "owner" || session.role === "admin"}
@@ -61,6 +88,10 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         <DeskBackButton />
         {children}
       </main>
+      <TeamChatBubble
+        currentUserId={session.userId}
+        initialUnreadCount={unread.chat}
+      />
       <LearnerbeeCoachBubble />
     </div>
   );

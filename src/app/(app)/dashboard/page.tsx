@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getUnreadTaskAndChatCount } from "@/server/actions/tasks";
 import { listClients } from "@/server/actions/clients";
 import { requireSession } from "@/server/auth/session";
 import { getHmrcEnvInfo } from "@/server/actions/hmrc-connect";
@@ -10,7 +12,7 @@ import {
   pricingHashForModule,
   type ServiceModule,
 } from "@/lib/entitlements";
-import { canAccessModule } from "@/lib/access";
+import { canAccessModule, moduleAccessLabel } from "@/lib/access";
 import { displayPracticeName } from "@/lib/practice-name";
 import { clientSlugFor } from "@/lib/client-slug";
 import { loadSaDeskRows } from "@/server/sa/load-sa-desk-rows";
@@ -74,15 +76,28 @@ function buildRailLinks(): {
 
 export default async function DashboardPage() {
   const session = await requireSession();
+  // Admin-only team members use Tasks & Team Chat only.
+  if (
+    session.moduleAccesses.length === 1 &&
+    session.moduleAccesses[0] === "admin"
+  ) {
+    redirect("/tasks");
+  }
   const { isPresentationDemoMode } = await import(
     "@/server/demo/presentation-mode"
   );
-  const [clients, hmrc, entitlements, presentationDemo] = await Promise.all([
-    listClients(),
-    getHmrcEnvInfo(),
-    getPracticeEntitlements(),
-    isPresentationDemoMode(),
-  ]);
+  const [clients, hmrc, entitlements, presentationDemo, unread] =
+    await Promise.all([
+      listClients(),
+      getHmrcEnvInfo(),
+      getPracticeEntitlements(),
+      isPresentationDemoMode(),
+      getUnreadTaskAndChatCount().catch(() => ({
+        tasks: 0,
+        chat: 0,
+        total: 0,
+      })),
+    ]);
   const peers = clients.map((c) => ({ id: c.id, name: c.name }));
   const unlocked = new Set(entitlements.modules);
   const railLinks = buildRailLinks();
@@ -177,6 +192,33 @@ export default async function DashboardPage() {
     },
   ];
 
+  const hasFullAccess = session.moduleAccesses.includes("full");
+  const canAccessRail = (mod: string) => {
+    if (hasFullAccess) return true;
+    if (
+      mod === "vat" ||
+      mod === "corporation_tax" ||
+      mod === "self_assessment" ||
+      mod === "payroll" ||
+      mod === "invoices"
+    ) {
+      return canAccessModule(session.moduleAccesses, mod);
+    }
+    return false;
+  };
+  const visibleRailLinks = railLinks.filter((r) => canAccessRail(r.module));
+  const visibleStats = stats.filter((s) => {
+    if (hasFullAccess || s.id === "clients") return true;
+    if (s.id === "vat") return canAccessModule(session.moduleAccesses, "vat");
+    if (s.id === "paye")
+      return canAccessModule(session.moduleAccesses, "payroll");
+    if (s.id === "sa")
+      return canAccessModule(session.moduleAccesses, "self_assessment");
+    if (s.id === "ltd")
+      return canAccessModule(session.moduleAccesses, "corporation_tax");
+    return false;
+  });
+
   return (
     <div className="space-y-9">
       <div className="dashboard-hero flex flex-wrap items-end justify-between gap-4">
@@ -204,8 +246,16 @@ export default async function DashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/tasks" className="btn btn-secondary text-sm">
-            Tasks
+          <Link
+            href="/tasks"
+            className="btn btn-secondary inline-flex items-center gap-2 text-sm"
+          >
+            <span>Tasks</span>
+            {unread.total > 0 ? (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold text-white">
+                {unread.total > 99 ? "99+" : unread.total}
+              </span>
+            ) : null}
           </Link>
         </div>
       </div>
@@ -215,19 +265,28 @@ export default async function DashboardPage() {
           <div>
             <h2 className="display text-2xl text-ink">Your services</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              Access follows your active payment plan
-              {entitlements.plans.length
-                ? ` (${entitlements.plans.map((p) => p.label).join(", ")})`
-                : ""}
-              .
+              {hasFullAccess ? (
+                <>
+                  Access follows your active payment plan
+                  {entitlements.plans.length
+                    ? ` (${entitlements.plans.map((p) => p.label).join(", ")})`
+                    : ""}
+                  .
+                </>
+              ) : (
+                <>
+                  Your granted access:{" "}
+                  {moduleAccessLabel(session.moduleAccesses)}.
+                </>
+              )}
             </p>
           </div>
         </div>
         <div className="mt-4 grid auto-rows-fr gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {railLinks.map((rail) => {
+          {visibleRailLinks.map((rail) => {
             const open =
               rail.module === "invoices"
-                ? canAccessModule(session.moduleAccess, "invoices")
+                ? canAccessModule(session.moduleAccesses, "invoices")
                 : unlocked.has(rail.module);
             const pricingHref =
               rail.module === "invoices"
@@ -278,8 +337,8 @@ export default async function DashboardPage() {
         saDirectors={saDesk.directors}
         saSoleTraders={saDesk.soleTraders}
         unlockedModules={entitlements.modules}
-        stats={stats}
-        canAddClients={unlocked.has("clients")}
+        stats={visibleStats}
+        canAddClients={hasFullAccess && unlocked.has("clients")}
       />
     </div>
   );

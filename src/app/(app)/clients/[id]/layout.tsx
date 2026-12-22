@@ -23,7 +23,7 @@ export default async function ClientWorkspaceLayout({
       <ClientWorkspaceHeader client={client} />
       <ClientTabs
         clientSlug={slug}
-        moduleAccess={session.moduleAccess}
+        moduleAccesses={session.moduleAccesses}
         clientType={client.type}
         unlockedPlanModules={entitlements?.modules ?? []}
       />

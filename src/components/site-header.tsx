@@ -19,11 +19,10 @@ const SERVICES = [
 
 const NAV_LINKS = [
   { href: "/pricing", label: "Pricing" },
-  { href: "/blog", label: "Guides" },
 ] as const;
 
 /**
- * Shared public header: Services dropdown · Pricing · Guides · Sign in · Sign up.
+ * Shared public header: Services dropdown · Pricing · Sign in · Sign up.
  * Mobile: hamburger only (auth links live inside the menu).
  */
 export function SiteHeader({

@@ -8,6 +8,7 @@ import { listCustomBankCategories } from "@/server/actions/custom-categories";
 import { getConnectionStatus } from "@/server/actions/hmrc-connect";
 import { requireModule } from "@/server/auth/session";
 import { VatReturnsWorkspace } from "@/components/forms/vat-returns-workspace";
+import { ModuleAuthorisationButton } from "@/components/forms/module-authorisation-button";
 import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { loadClientPage } from "@/server/clients/resolve-client-page";
 import { listClientDocuments } from "@/server/actions/documents";
@@ -70,7 +71,13 @@ export default async function VatPage({
     .slice(0, 24);
 
   return (
-    <div>
+    <div className="space-y-4">
+      <ModuleAuthorisationButton
+        clientId={clientId}
+        service="mtd_vat"
+        record={client.deskProfile?.agentAuthorisations?.mtd_vat}
+        vrn={client.vrn}
+      />
       {client.deskProfile?.portal ? (
         <p className="mb-4 text-sm text-ink-soft">
           {client.deskProfile.portal.approveVat

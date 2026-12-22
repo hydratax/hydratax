@@ -39,9 +39,7 @@ export function AccountProfileForm({ profile }: { profile: AccountProfile }) {
         <h2 className="display text-2xl text-ink">Your details</h2>
         <p className="mt-1 text-sm text-ink-soft">
           Signed in as {profile.email ?? "unknown"} · {profile.role} ·{" "}
-          {profile.moduleAccess === "full"
-            ? "full access"
-            : profile.moduleAccess.replace("_", " ")}
+          {profile.accessLabel}
         </p>
       </div>
 
