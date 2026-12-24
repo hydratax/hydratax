@@ -26,6 +26,7 @@ const mainTabs = [
   { href: "/vat", label: "VAT", key: "vat" },
   { href: "/self-assessment", label: "Self Assessment", key: "self-assessment" },
   { href: "/sa800", label: "Partnership return", key: "sa800" },
+  { href: "/accounts-pack", label: "Accounts Production", key: "accounts-desk" },
   { href: "/corporation-tax", label: "Corporation Tax", key: "corporation-tax" },
   { href: "/payroll", label: "Payroll", key: "payroll" },
   { href: "/invoices", label: "Invoices", key: "invoices" },
@@ -51,6 +52,12 @@ type TabItem =
 function activeTabFromPath(pathname: string, clientSlug: string) {
   const base = `/clients/${clientSlug}`;
   if (pathname === base) return "overview";
+  if (
+    pathname.startsWith(`${base}/accounts-pack`) ||
+    pathname.startsWith(`${base}/year-end`)
+  ) {
+    return "accounts-desk";
+  }
   for (const tab of [...engagementItems, ...booksItems, ...mainTabs]) {
     if (tab.href && pathname.startsWith(`${base}${tab.href}`)) {
       return tab.key;
@@ -106,6 +113,13 @@ export function ClientTabs({
 
   const visibleMain = mainTabs.filter((tab) => {
     if (tab.key === "sa800" && clientType && clientType !== "partnership") {
+      return false;
+    }
+    if (
+      tab.key === "accounts-desk" &&
+      clientType &&
+      clientType !== "limited_company"
+    ) {
       return false;
     }
     return canAccessModule(moduleAccesses, tabKeyToModule(tab.key));

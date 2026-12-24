@@ -26,6 +26,13 @@ export type BankCategory =
   | "admin_expenses"
   | "expense_queries"
   | "trade_debtors"
+  | "other_debtors"
+  | "trade_creditors"
+  | "vat_payment"
+  | "paye_payment"
+  | "ct_payment"
+  | "loan_repayment"
+  | "other_creditors"
   | "premises"
   | "professional_fees"
   | "drawings"
@@ -56,6 +63,13 @@ export const CATEGORY_LABELS: Record<BankCategory, string> = {
   admin_expenses: "Admin expenses (general)",
   expense_queries: "Expense queries",
   trade_debtors: "Trade debtors",
+  other_debtors: "Receipts from Other debtors",
+  trade_creditors: "Payments towards Trade creditors",
+  vat_payment: "Payments towards VAT",
+  paye_payment: "Payments towards PAYE & NIC",
+  ct_payment: "Payments towards Corporation tax",
+  loan_repayment: "Loan / HP repayments",
+  other_creditors: "Payments towards Accruals & other creditors",
   premises: "Premises (legacy → rent/rates)",
   professional_fees: "Professional fees (legacy)",
   drawings: "Drawings",
@@ -220,6 +234,13 @@ export const WORKSPACE_CATEGORY_SECTIONS: BankCategory[] = [
   "admin_expenses",
   "expense_queries",
   "trade_debtors",
+  "other_debtors",
+  "trade_creditors",
+  "vat_payment",
+  "paye_payment",
+  "ct_payment",
+  "loan_repayment",
+  "other_creditors",
   "tax",
   "transfer",
   "drawings",

@@ -12,6 +12,46 @@ export type MerchantHint = {
 };
 
 export const MERCHANT_HINTS: MerchantHint[] = [
+  // HMRC VAT, Corporation Tax & PAYE/NIC — match specific tax heads first!
+  {
+    pattern:
+      /\bhmrc\b.*\bvat\b|\bvat\b.*\bhmrc\b|\bvat\s*(?:return|payment|dd|direct debit|refund|e-?pay)\b|\bhmrc\s*vat\b/i,
+    category: "vat_payment",
+    confidence: "high",
+    label: "HMRC VAT",
+  },
+  {
+    pattern:
+      /\bhmrc\b.*\b(?:corp(?:oration)?\s*tax|cotax|\bct\b)\b|\bcorporation\s*tax\b|\bcotax\b|\b\d{10}a001\b/i,
+    category: "ct_payment",
+    confidence: "high",
+    label: "HMRC Corporation Tax",
+  },
+  {
+    pattern:
+      /\bhmrc\b.*\b(?:paye|nic|accounts\s*office|cumbernauld|shipley)\b|\bhmrc\s*(?:cumbernauld|shipley)\b|\bpaye\s*(?:&|and)?\s*nic\b|\baccounts\s*office\b|\b\d{3}p[a-z0-9]{4,}\b/i,
+    category: "paye_payment",
+    confidence: "high",
+    label: "HMRC PAYE & NIC",
+  },
+
+  // Business loans, Bounce Back Loan, CBILS, HP & Asset Finance repayments
+  {
+    pattern:
+      /\bbounce\s*back\b|\bbbl\s*(?:repay|loan|dd)?\b|\bcbils\b|\bfunding\s*circle\b|\biwoca\b|\bcapital\s*on\s*tap\b|\bmotonovo\b|\bblack\s*horse\b|\bclose\s*brothers\b|\blombard\b|\bvwfs\b|\bbmw\s*fin(?:ancial)?\b|\bmercedes[- ]benz\s*fin\b|\bsantander\s*consumer\b|\bhire\s*purchase\b|\bloan\s*repay\w*\b|\bbusiness\s*loan\b|\bdirector'?s?\s*loan\b|\bdla\b/i,
+    category: "loan_repayment",
+    confidence: "high",
+    label: "Loan / HP repayment",
+  },
+
+  // Dividends
+  {
+    pattern: /\bdividends?\b|\bdiv\s+(?:pay|dist)/i,
+    category: "dividends",
+    confidence: "high",
+    label: "Dividends",
+  },
+
   // Fuel
   { pattern: /\bshell\b/i, category: "fuel", confidence: "high", label: "Shell" },
   { pattern: /\bbp\b(?!\s*pay)/i, category: "fuel", confidence: "high", label: "BP" },
@@ -46,11 +86,11 @@ export const MERCHANT_HINTS: MerchantHint[] = [
   // Insurance
   { pattern: /\binsurance\b|\baviva\b|\baxa\b|\bdirect line\b|\bhiscox\b|\bzurich\b/i, category: "insurance", confidence: "high", label: "Insurance" },
 
-  // Finance costs
-  { pattern: /\bloan\b|\binterest\b|\bhire purchase\b|\bhp\b|\bleasing\b|\bfinance charge\b/i, category: "finance", confidence: "high", label: "Finance" },
+  // Finance costs (interest / leasing)
+  { pattern: /\binterest\b|\bleasing\b|\bfinance charge\b/i, category: "finance", confidence: "high", label: "Finance" },
 
-  // Salaries & wages
-  { pattern: /\bpayroll\b|\bwages\b|\bsalary\b|\bpaye\b|\bauto enrol\b|\bnest pension\b/i, category: "salaries", confidence: "high", label: "Salaries" },
+  // Salaries & wages (note: HMRC PAYE/NIC already routed to paye_payment above)
+  { pattern: /\bpayroll\b|\bwages\b|\bsalar(?:y|ies)\b|\bauto enrol\b|\bnest\s*pension\b|\bpeople'?s\s*pension\b|\bnow\s*pensions?\b/i, category: "salaries", confidence: "high", label: "Salaries" },
 
   // Subcontractors
   { pattern: /\bsubcontract\b|\bcontractor\b|\bfreelance\b|\bupwork\b|\bfiverr\b/i, category: "subcontractors", confidence: "medium", label: "Subcontractor" },

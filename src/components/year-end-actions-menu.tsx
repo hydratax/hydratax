@@ -62,6 +62,11 @@ export function YearEndFiledActionsMenu({
 
   const [open, setOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [preview, setPreview] = useState<{
+    files: DraftFile[];
+    url: string | null;
+    html: string | null;
+  } | null>(null);
   const [toEmail, setToEmail] = useState(filed.contactEmail ?? "");
   const [subject, setSubject] = useState(defaultSubject);
   const [body, setBody] = useState(defaultBody);
@@ -69,15 +74,29 @@ export function YearEndFiledActionsMenu({
   const [pending, start] = useTransition();
   const router = useRouter();
 
+  function closePreview() {
+    setPreview((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  }
+
   useEffect(() => {
     setMounted(true);
+    return () => {
+      setPreview((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return null;
+      });
+    };
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !preview) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (emailOpen) setEmailOpen(false);
+        if (preview) closePreview();
+        else if (emailOpen) setEmailOpen(false);
         else setOpen(false);
       }
     };
@@ -88,7 +107,7 @@ export function YearEndFiledActionsMenu({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, emailOpen]);
+  }, [open, emailOpen, preview]);
 
   useEffect(() => {
     if (!open) return;
@@ -107,18 +126,41 @@ export function YearEndFiledActionsMenu({
         });
         if (!res.ok) return;
         setOpen(false);
-        const qs = new URLSearchParams({
-          mode: "both",
-          start: res.periodStart,
-          end: res.periodEnd,
-          returnId: res.returnId,
-          ar: String(res.amendmentIndex),
-        });
-        if (filed.companyNumber) qs.set("company", filed.companyNumber);
-        router.push(
-          `/clients/${encodeURIComponent(filed.clientId)}/year-end?${qs.toString()}`,
-        );
         router.refresh();
+      } catch {
+        /* freeze */
+      }
+    });
+  }
+
+  function openAccountsPreview() {
+    start(async () => {
+      try {
+        const pack = await downloadCt600Draft(
+          filed.returnId,
+          filed.clientId,
+          "accounts",
+        );
+        const files = (pack.files ?? []) as DraftFile[];
+        const first = files[0];
+        if (!first) return;
+        const bin = atob(first.base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const isHtml =
+          first.mimeType.includes("html") ||
+          first.filename.toLowerCase().endsWith(".html") ||
+          first.filename.toLowerCase().endsWith(".xhtml");
+        if (isHtml) {
+          const html = new TextDecoder("utf-8").decode(bytes);
+          setOpen(false);
+          setPreview({ files, url: null, html });
+        } else {
+          const blob = new Blob([bytes], { type: first.mimeType || "application/pdf" });
+          const url = URL.createObjectURL(blob);
+          setOpen(false);
+          setPreview({ files, url, html: null });
+        }
       } catch {
         /* freeze */
       }
@@ -215,7 +257,7 @@ export function YearEndFiledActionsMenu({
                 />
                 <ActionButton
                   disabled={pending}
-                  onClick={() => download("accounts")}
+                  onClick={openAccountsPreview}
                   title="Download Year End Accounts"
                   blurb="Statutory accounts pack for Companies House."
                 />
@@ -305,6 +347,68 @@ export function YearEndFiledActionsMenu({
         )
       : null;
 
+  const previewModal =
+    preview && mounted
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-ink/50 p-3 sm:p-6"
+            onClick={closePreview}
+            role="presentation"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Year End Accounts preview"
+              className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+                <div className="min-w-0">
+                  <h2 className="display text-lg text-ink sm:text-xl">
+                    Year End Accounts
+                  </h2>
+                  <p className="text-xs text-ink-soft">
+                    Period ending {filed.periodEnd}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary px-3.5 py-2 text-sm"
+                    onClick={() => saveFiles(preview.files)}
+                  >
+                    Download
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary px-3 py-2 text-sm"
+                    onClick={closePreview}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 bg-sand/30">
+                {preview.html != null ? (
+                  <iframe
+                    title="Year End Accounts"
+                    srcDoc={preview.html}
+                    className="h-full w-full border-0 bg-white"
+                  />
+                ) : preview.url ? (
+                  <iframe
+                    title="Year End Accounts"
+                    src={preview.url}
+                    className="h-full w-full border-0 bg-white"
+                  />
+                ) : null}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
   return (
     <>
       <button
@@ -322,6 +426,7 @@ export function YearEndFiledActionsMenu({
         </span>
       </button>
       {sheet}
+      {previewModal}
     </>
   );
 }

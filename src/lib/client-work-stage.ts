@@ -16,7 +16,22 @@ export const CLIENT_WORK_STAGES = [
 export type ClientWorkStage = (typeof CLIENT_WORK_STAGES)[number];
 
 /** Which desk page should show this log line. */
-export type ClientWorkDesk = "overview" | "sa" | "ct" | "vat" | "paye";
+export type ClientWorkDesk =
+  | "overview"
+  | "accounts"
+  | "books"
+  | "sa"
+  | "ct"
+  | "vat"
+  | "paye"
+  | "documents"
+  | "invoices"
+  | "engagement"
+  | "aml"
+  | "time_fees"
+  | "communications"
+  | "forms"
+  | "portal";
 
 export type ClientWorkLogEntry = {
   id: string;
@@ -219,5 +234,127 @@ export function formatWorkLogWhen(iso: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
   });
+}
+
+/** Map an audit event's action & entityType onto the section desk that owns it. */
+export function deskFromAuditEvent(
+  action: string,
+  entityType: string,
+): ClientWorkDesk {
+  const a = `${action} ${entityType}`.toLowerCase();
+  if (
+    a.includes("accounts_comparative") ||
+    a.includes("prior_year_accounts") ||
+    a.includes("accounts_pack") ||
+    a.includes("year_end") ||
+    a.includes("statutory_accounts") ||
+    a.includes("ixbrl")
+  ) {
+    return "accounts";
+  }
+  if (
+    a.includes("bank") ||
+    a.includes("ledger") ||
+    a.includes("transaction") ||
+    a.includes("bookkeeping") ||
+    a.includes("reconcil")
+  ) {
+    return "books";
+  }
+  if (a.includes("ct600") || a.includes("corporation_tax") || a.includes("ct_")) {
+    return "ct";
+  }
+  if (
+    a.includes("sa100") ||
+    a.includes("sa800") ||
+    a.includes("sa302") ||
+    a.includes("self_assessment") ||
+    a.startsWith("sa.") ||
+    a.startsWith("sa_")
+  ) {
+    return "sa";
+  }
+  if (a.includes("vat")) return "vat";
+  if (
+    a.includes("payroll") ||
+    a.includes("paye") ||
+    a.includes("employee") ||
+    a.includes("payslip") ||
+    a.includes("fps") ||
+    a.includes("eps") ||
+    a.includes("rti")
+  ) {
+    return "paye";
+  }
+  if (a.includes("invoice") || a.includes("quote")) return "invoices";
+  if (a.includes("engagement") || a.includes("letter")) return "engagement";
+  if (a.includes("aml") || a.includes("kyc") || a.includes("risk")) return "aml";
+  if (a.includes("time") || a.includes("fee") || a.includes("wip")) return "time_fees";
+  if (a.includes("email") || a.includes("comm") || a.includes("sms")) {
+    return "communications";
+  }
+  if (a.includes("document") || a.includes("file") || a.includes("upload")) {
+    return "documents";
+  }
+  if (a.includes("form")) return "forms";
+  if (a.includes("portal")) return "portal";
+  return "overview";
+}
+
+/** Human-readable label & short detail for an audit event row (no raw technical keys). */
+export function formatAuditEventForDesk(
+  action: string,
+  entityType: string,
+  detail?: unknown,
+): { label: string; detail?: string } {
+  const clean = (s: string) =>
+    s
+      .replace(/[._-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^\w/, (c) => c.toUpperCase());
+
+  const known: Record<string, string> = {
+    "accounts_comparatives.save": "Accounts comparatives updated",
+    "prior_year_accounts.upload": "Prior-year accounts uploaded & parsed",
+    "ct600.connect_accounts": "CT600 connected to Accounts Production",
+    "ct600.draft": "CT600 draft saved",
+    "ct600.submit": "CT600 submitted",
+    "ct600.amend": "CT600 amended return created",
+    "bank.import": "Bank statement imported",
+    "bank.category_update": "Bank transaction head updated",
+    "bank.bulk_update": "Bank transactions updated in bulk",
+    "client.create": "Client record created",
+    "client.update": "Client details updated",
+    "document.upload": "Document uploaded",
+    "vat.submit": "VAT return submitted",
+    "payroll.run": "Payroll run saved",
+    "sa100.save": "Self Assessment return saved",
+    "sa100.submit": "Self Assessment return submitted",
+  };
+
+  const label = known[action] ?? clean(action || entityType || "Change recorded");
+
+  let detailText: string | undefined;
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const obj = detail as Record<string, unknown>;
+    const parts: string[] = [];
+    if (typeof obj.summary === "string" && obj.summary.trim()) {
+      parts.push(obj.summary.trim());
+    } else {
+      if (typeof obj.period === "string" && obj.period) parts.push(`Period ${obj.period}`);
+      if (typeof obj.periodLabel === "string" && obj.periodLabel) parts.push(obj.periodLabel);
+      if (typeof obj.filename === "string" && obj.filename) parts.push(obj.filename);
+      if (typeof obj.count === "number") parts.push(`${obj.count} item${obj.count === 1 ? "" : "s"}`);
+      if (typeof obj.field === "string" && obj.field) parts.push(clean(obj.field));
+      if (typeof obj.status === "string" && obj.status) parts.push(clean(obj.status));
+    }
+    if (parts.length > 0) detailText = parts.join(" · ");
+  } else if (typeof detail === "string" && detail.trim()) {
+    detailText = detail.trim();
+  }
+
+  return { label, detail: detailText };
 }

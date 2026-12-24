@@ -92,6 +92,41 @@ export default async function CorporationTaxPage({
       getBankLedger(clientId).catch(() => emptyBankLedger()),
     ]);
 
+  // All periods with prepared accounts in Accounts Production (for connecting to CT600 / AR cards)
+  const seenApPeriods = new Set<string>();
+  const apCandidatePeriods = [
+    ...ctPeriods.map((p) => ({ start: p.start, end: p.end })),
+    ...returns.map((r) => ({ start: r.periodStart, end: r.periodEnd })),
+  ].filter((p) => {
+    const k = `${p.start}|${p.end}`;
+    if (seenApPeriods.has(k)) return false;
+    seenApPeriods.add(k);
+    return true;
+  });
+  const preparedAccountsPeriods = apCandidatePeriods
+    .map((p) => {
+      const inPeriod = bankTxs.filter(
+        (t) => t.dated >= p.start && t.dated <= p.end,
+      );
+      let turnoverPence = 0;
+      let expensesPence = 0;
+      for (const t of inPeriod) {
+        const amt = Number(t.amountPence);
+        if (amt > 0) turnoverPence += amt;
+        else expensesPence += Math.abs(amt);
+      }
+      return {
+        start: p.start,
+        end: p.end,
+        lineCount: inPeriod.length,
+        turnoverPence,
+        expensesPence,
+        profitBeforeTaxPence: turnoverPence - expensesPence,
+      };
+    })
+    .filter((p) => p.lineCount > 0)
+    .sort((a, b) => b.end.localeCompare(a.end));
+
   const accountsProduction = {
     transactions: bankTxs.map((t) => ({
       id: String(t.id),
@@ -119,10 +154,14 @@ export default async function CorporationTaxPage({
       uncategorisedCount: 0,
     },
     ctDraft: {
-      turnoverPence: taxDraft?.corporationTax.turnoverPence ?? 0,
-      expensesPence: taxDraft?.corporationTax.expensesPence ?? 0,
-      profitPence: taxDraft?.corporationTax.profitPence ?? 0,
-      lineCount: taxDraft?.lineCount ?? 0,
+      turnoverPence: livePl?.pl.turnoverPence ?? 0,
+      expensesPence:
+        (livePl?.pl.costOfSalesPence ?? 0) +
+        (livePl?.pl.expensesPence ?? 0) +
+        (livePl?.pl.depreciationPence ?? 0) +
+        (livePl?.pl.financeCostsPence ?? 0),
+      profitPence: livePl?.pl.profitBeforeTaxPence ?? 0,
+      lineCount: livePl?.pl.lineCount ?? 0,
     },
   };
 
@@ -252,25 +291,10 @@ export default async function CorporationTaxPage({
             priorYearComparatives={priorYear.comparatives}
             priorYearSource={priorYear.source}
             priorYearMadeUpTo={priorYear.madeUpTo}
+            preparedAccountsPeriods={preparedAccountsPeriods}
           />
         </Suspense>
       )}
-
-      {client.type === "limited_company" ? (
-        <div className="mt-6">
-          <CtAccountsProduction
-            clientId={clientId}
-            clientSlug={slug}
-            clientEmail={client.contactEmail ?? null}
-            periodStart={apPeriodStart}
-            periodEnd={apPeriodEnd}
-            transactions={accountsProduction.transactions}
-            ledger={accountsProduction.ledger}
-            pl={accountsProduction.pl}
-            ctDraft={accountsProduction.ctDraft}
-          />
-        </div>
-      ) : null}
 
       <ClientDeskWorklogs clientId={clientId} desk="ct" />
     </div>

@@ -29,6 +29,9 @@ export type ClientListItem = {
   companyNumber: string | null;
   utr: string | null;
   vrn: string | null;
+  nino?: string | null;
+  contactPhone?: string | null;
+  address?: string | null;
   isVatRegistered: boolean;
   isEmployer: boolean;
   companiesHouse?: ClientCompaniesHouseSnapshot | null;
@@ -47,14 +50,26 @@ const FILTER_DEFAULTS = [
 function matchesClientSearch(client: ClientListItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
+  const qCompact = q.replace(/[\s-]+/g, "");
   const typeLabel = client.type.replace("_", " ");
+  const haystack = [
+    client.name,
+    typeLabel,
+    client.vrn,
+    client.utr,
+    client.nino,
+    client.companyNumber,
+    client.contactPhone,
+    client.address,
+    client.companiesHouse?.registeredOffice,
+    client.slug,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
   return (
-    client.name.toLowerCase().includes(q) ||
-    typeLabel.includes(q) ||
-    (client.vrn ?? "").toLowerCase().includes(q) ||
-    (client.utr ?? "").toLowerCase().includes(q) ||
-    (client.companyNumber ?? "").toLowerCase().includes(q) ||
-    client.slug.toLowerCase().includes(q)
+    haystack.includes(q) ||
+    (qCompact.length > 0 && haystack.replace(/[\s-]+/g, "").includes(qCompact))
   );
 }
 

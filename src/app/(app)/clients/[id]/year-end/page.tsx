@@ -15,6 +15,7 @@ import {
 import { loadClientPage } from "@/server/clients/resolve-client-page";
 import { EMPTY_COMPARATIVES } from "@/lib/accounting-periods";
 import { loadPriorYearComparatives } from "@/server/accounts/load-prior-year-comparatives";
+import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 
 function parseMode(raw: string | undefined): YearEndFilingMode {
   if (raw === "accounts" || raw === "both" || raw === "ct600") return raw;
@@ -190,6 +191,7 @@ export default async function YearEndFilingPage({
           priorYearMadeUpTo={priorYear.madeUpTo}
         />
       </Suspense>
+      <ClientDeskWorklogs clientId={clientId} desk="accounts" />
     </div>
   );
 }

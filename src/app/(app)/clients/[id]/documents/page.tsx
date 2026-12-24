@@ -4,6 +4,7 @@ import { DocumentUploadForm } from "@/components/forms/document-upload-form";
 import { DocumentInboxCard } from "@/components/forms/document-inbox-card";
 import { DocumentsCategorisedList } from "@/components/forms/documents-categorised-list";
 import { EmailDocumentsForm } from "@/components/forms/email-documents-form";
+import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { isBlobConfigured, isMemoryStore } from "@/lib/env";
 import { loadClientPage } from "@/server/clients/resolve-client-page";
 import { ensureClientDocumentInbox } from "@/server/documents/inbound-email";
@@ -104,6 +105,8 @@ export default async function ClientDocumentsPage({
           </li>
         </ol>
       </aside>
+
+      <ClientDeskWorklogs clientId={clientId} desk="documents" />
     </div>
   );
 }

@@ -170,53 +170,192 @@ export function renderYearEndAccountsHtml(
 <title>${escapeHtml(company.name)} - Financial Statements ${endLabel}</title>
 <style>
   /* Zero @page margin suppresses browser URL / date headers in Chromium print. */
-  @page { size: A4; margin: 0; }
+  @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; }
-  body {
+  html, body {
+    margin: 0;
+    padding: 0;
     font-family: "Times New Roman", Times, serif;
     color: #111;
-    font-size: 11pt;
-    line-height: 1.35;
-    margin: 0;
+    font-size: 10.5pt;
+    line-height: 1.42;
+    background: #e5e7eb;
+    counter-reset: page 0;
   }
   h1, h2, h3 { font-weight: 700; letter-spacing: 0.02em; }
-  .cover, .page {
-    page-break-after: always;
-    padding: 18mm 16mm;
-    min-height: 240mm;
+  p { margin: 0 0 8pt; }
+
+  .cover, .index-page, .page {
+    width: 210mm;
+    min-height: 297mm;
+    padding: 22mm 20mm 24mm 20mm;
     position: relative;
+    background: #fff;
+    margin: 14px auto;
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12);
+    page-break-after: always;
+    break-after: page;
+    display: flex;
+    flex-direction: column;
   }
-  .page { counter-increment: page; }
+  .page:last-of-type {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  /* Cover page centered vertically with formal statutory frame */
+  .cover {
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+  }
+  .cover-frame {
+    width: 100%;
+    max-width: 150mm;
+    border-top: 1.5pt solid #111;
+    border-bottom: 1.5pt solid #111;
+    padding: 24mm 12mm;
+  }
+  .cover .co-num {
+    font-size: 10.5pt;
+    letter-spacing: 0.08em;
+    color: #444;
+    margin-bottom: 14mm;
+    text-transform: uppercase;
+  }
+  .cover h1 {
+    font-size: 19pt;
+    line-height: 1.3;
+    margin: 0 0 14mm;
+    text-transform: uppercase;
+  }
+  .cover .meta {
+    margin: 0;
+    font-size: 12pt;
+    line-height: 1.7;
+  }
+
+  /* Numbered pages: footer pinned to the bottom of the 297mm A4 sheet */
+  .page {
+    counter-increment: page;
+  }
   .page::after {
-    content: counter(page);
+    content: "Page " counter(page);
     position: absolute;
-    bottom: 10mm;
-    right: 16mm;
-    font-size: 10pt;
+    bottom: 11mm;
+    left: 20mm;
+    right: 20mm;
+    padding-top: 4pt;
+    border-top: 0.5pt solid #ccc;
+    text-align: center;
+    font-size: 9.5pt;
+    color: #555;
+  }
+
+  .company {
+    text-align: center;
+    font-weight: 700;
+    font-size: 12pt;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 2mm;
+  }
+  .section-title {
+    text-align: center;
+    margin: 2mm 0 2mm;
+    font-size: 13pt;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .period-sub {
+    text-align: center;
+    color: #444;
+    font-size: 9.5pt;
+    letter-spacing: 0.03em;
+    padding-bottom: 4mm;
+    margin-bottom: 6mm;
+    border-bottom: 0.75pt solid #222;
+  }
+
+  .subnote {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-top: 4.5mm;
+    margin-bottom: 2.5mm;
+  }
+  .subnote h3 {
+    font-size: 10.5pt;
+    margin: 0 0 3pt;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .notes-compact .subnote {
+    margin-top: 3.5mm;
+    margin-bottom: 2mm;
+  }
+  .notes-compact table.fin td,
+  .notes-compact table.fin th {
+    padding: 1.8pt 5pt;
+    font-size: 9.8pt;
+  }
+
+  table.fin {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 4pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  table.fin tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  table.fin td, table.fin th {
+    padding: 3pt 6pt;
+    vertical-align: top;
+  }
+  table.fin td:first-child {
+    white-space: nowrap;
+    padding-right: 10pt;
+  }
+  table.fin th {
+    text-align: right;
+    font-weight: 700;
+    border-bottom: 1pt solid #222;
+  }
+  table.fin td.num, table.fin th.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    width: 18%;
+  }
+  table.fin td.note {
+    width: 10%;
+    text-align: center;
     color: #444;
   }
-  body { counter-reset: page 0; }
-  .group-head td { font-weight: 600; padding-top: 8px; }
-  .subnote { margin-top: 10mm; }
-  .subnote h3 { font-size: 11pt; margin: 0 0 4px; }
+  .group-head td {
+    font-weight: 700;
+    padding-top: 6pt;
+  }
+
   .center { text-align: center; }
   .muted { color: #444; }
-  .cover h1 { font-size: 16pt; margin-top: 40mm; }
-  .cover .meta { margin-top: 28mm; font-size: 12pt; }
-  table.fin { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  table.fin td, table.fin th { padding: 3px 6px; vertical-align: top; }
-  table.fin th { text-align: right; font-weight: 600; border-bottom: 1px solid #222; }
-  table.fin td.num, table.fin th.num { text-align: right; font-variant-numeric: tabular-nums; width: 18%; }
-  table.fin td.note { width: 10%; text-align: center; color: #444; }
-  .section-title { text-align: center; margin: 10mm 0 6mm; font-size: 13pt; text-transform: uppercase; }
-  .company { text-align: center; font-weight: 700; text-transform: uppercase; margin-bottom: 2mm; }
-  .info-block { margin-top: 14mm; max-width: 140mm; }
-  .info-row { display: grid; grid-template-columns: 42mm 1fr; gap: 4mm 8mm; margin: 0 0 5mm; align-items: start; }
+  .info-block { margin-top: 10mm; max-width: 155mm; }
+  .info-row {
+    display: grid;
+    grid-template-columns: 44mm 1fr;
+    gap: 4mm 8mm;
+    margin: 0 0 6mm;
+    align-items: start;
+  }
   .info-label { font-weight: 700; }
-  .info-value { line-height: 1.4; }
-  .sig { margin-top: 16mm; }
-  .small { font-size: 9.5pt; }
-  ul.plain { list-style: none; padding: 0; }
+  .info-value { line-height: 1.45; }
+  .sig { margin-top: 14mm; }
+  .small { font-size: 9.5pt; line-height: 1.38; }
+  ul.plain { list-style: none; padding: 0; margin: 6pt 0 10pt; }
+  ul.plain li { margin-bottom: 5pt; padding-left: 12pt; position: relative; }
+  ul.plain li::before { content: "•"; position: absolute; left: 0; }
+
   .toolbar {
     position: sticky; top: 0; z-index: 5;
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end;
@@ -229,7 +368,14 @@ export function renderYearEndAccountsHtml(
     padding: 8px 12px; font-weight: 600; cursor: pointer; text-decoration: none;
   }
   @media print {
+    html, body { background: #fff !important; }
     .toolbar { display: none !important; }
+    .cover, .index-page, .page {
+      margin: 0 !important;
+      box-shadow: none !important;
+      width: 210mm;
+      min-height: 297mm;
+    }
   }
 </style>
 </head>
@@ -239,33 +385,39 @@ export function renderYearEndAccountsHtml(
     <button type="button" onclick="window.print()">Print / Save as PDF</button>
   </div>
 
-  <section class="cover center">
-    <p class="muted">COMPANY NUMBER: ${escapeHtml(hasUsefulText(company.companyNumber) ? company.companyNumber : EMPTY)}</p>
-    <h1>${escapeHtml(company.name.toUpperCase())}</h1>
-    <p class="meta"><strong>FINANCIAL STATEMENTS</strong><br/>FOR THE PERIOD ENDED<br/>${escapeHtml(endLabel.toUpperCase())}</p>
+  <section class="cover">
+    <div class="cover-frame">
+      <p class="co-num">Company Number: ${escapeHtml(hasUsefulText(company.companyNumber) ? company.companyNumber : EMPTY)}</p>
+      <h1>${escapeHtml(company.name.toUpperCase())}</h1>
+      <p class="meta"><strong>FINANCIAL STATEMENTS</strong><br/>FOR THE PERIOD ENDED<br/><strong>${escapeHtml(endLabel.toUpperCase())}</strong></p>
+    </div>
   </section>
 
-  <section class="page">
+  <section class="index-page">
     <div class="company">${escapeHtml(company.name)}</div>
     <h2 class="section-title">Index to the Financial Statements</h2>
-    <p class="center muted">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
-    <table class="fin" style="margin-top:16mm">
-      <tr><td>CONTENTS</td><td class="num">PAGE</td></tr>
-      <tr><td>Company Information</td><td class="num">1</td></tr>
-      <tr><td>Director's Report</td><td class="num">2</td></tr>
-      <tr><td>Statement of Director's Responsibilities</td><td class="num">3</td></tr>
-      <tr><td>Accountant's Report</td><td class="num">4</td></tr>
-      <tr><td>Balance Sheet</td><td class="num">5</td></tr>
-      <tr><td>Profit and Loss Account</td><td class="num">6</td></tr>
-      <tr><td>Notes to the Accounts</td><td class="num">7-9</td></tr>
-      <tr><td>Trial Balance</td><td class="num">10</td></tr>
+    <p class="period-sub">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
+    <table class="fin" style="margin-top:10mm">
+      <thead>
+        <tr><th style="text-align:left">CONTENTS</th><th class="num">PAGE</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Company Information</td><td class="num">1</td></tr>
+        <tr><td>Director's Report</td><td class="num">2</td></tr>
+        <tr><td>Statement of Director's Responsibilities</td><td class="num">3</td></tr>
+        <tr><td>Accountant's Report</td><td class="num">4</td></tr>
+        <tr><td>Balance Sheet</td><td class="num">5</td></tr>
+        <tr><td>Profit and Loss Account</td><td class="num">6</td></tr>
+        <tr><td>Notes to the Accounts</td><td class="num">7–9</td></tr>
+        <tr><td>Trial Balance</td><td class="num">10</td></tr>
+      </tbody>
     </table>
   </section>
 
   <section class="page">
     <div class="company">${escapeHtml(company.name)}</div>
     <h2 class="section-title">Company Information</h2>
-    <p class="center muted">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
+    <p class="period-sub">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
     <div class="info-block">
       <div class="info-row"><div class="info-label">Director</div><div class="info-value">${escapeHtml(director)}</div></div>
       <div class="info-row"><div class="info-label">Company Number</div><div class="info-value">${escapeHtml(hasUsefulText(company.companyNumber) ? company.companyNumber : EMPTY)}</div></div>
@@ -316,7 +468,7 @@ export function renderYearEndAccountsHtml(
   <section class="page">
     <div class="company">${escapeHtml(company.name)}</div>
     <h2 class="section-title">Accountants' Report to the Directors</h2>
-    <p class="center muted">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
+    <p class="period-sub">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
     <p>You consider that the company is exempt from an audit for the period ended ${escapeHtml(endLabel)}.</p>
     <p>You have acknowledged, on the balance sheet, your responsibilities for complying with the requirements of the Companies Act 2006 with respect to accounting records and the preparation of accounts. These responsibilities include preparing accounts that give a true and fair view of the state of affairs of the company at the end of the financial period and of its profit or loss for the financial period.</p>
     <p>In accordance with your instructions, we have prepared the accounts which comprise the Profit and Loss Account, the Balance Sheet and the related notes from accounting records of the company and on the basis of information and explanations you have given to us.</p>
@@ -365,7 +517,7 @@ export function renderYearEndAccountsHtml(
   <section class="page">
     <div class="company">${escapeHtml(company.name)}</div>
     <h2 class="section-title">Profit and Loss Account</h2>
-    <p class="center muted">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
+    <p class="period-sub">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
     <table class="fin">
       <thead>
         <tr><th></th><th class="note">Notes</th><th class="num">${escapeHtml(y)}</th>${showPrior ? `<th class="num">${escapeHtml(py)}</th>` : ""}</tr>
@@ -389,7 +541,7 @@ export function renderYearEndAccountsHtml(
   <section class="page">
     <div class="company">${escapeHtml(company.name)}</div>
     <h2 class="section-title">Notes to the Accounts</h2>
-    <p class="center muted">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
+    <p class="period-sub">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
     <h3>ACCOUNTING POLICIES</h3>
     <p>The following accounting policies have been used consistently in dealing with items which are considered material in relation to the company’s accounts.</p>
     <p><strong>a) Basis of Accounting</strong><br/>Accounts are prepared on the historical cost basis of accounting.</p>
@@ -485,10 +637,10 @@ export function renderYearEndAccountsHtml(
     </div>
   </section>
 
-  <section class="page">
+  <section class="page notes-compact">
     <div class="company">${escapeHtml(company.name)}</div>
     <h2 class="section-title">Notes to the Accounts (continued)</h2>
-    <p class="center muted">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
+    <p class="period-sub">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
     <div class="subnote">
       <h3>2.) OTHER DEBTORS</h3>
       <table class="fin">
@@ -539,7 +691,7 @@ export function renderYearEndAccountsHtml(
   <section class="page">
     <div class="company">${escapeHtml(company.name)}</div>
     <h2 class="section-title">Notes to the Accounts (continued)</h2>
-    <p class="center muted">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
+    <p class="period-sub">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
     <h3>7.) TURNOVER</h3>
     <p>Turnover represents takings as ${escapeHtml(company.principalActivity)} and is exclusive of VAT.</p>
     <h3>8.) ADMINISTRATIVE EXPENSES</h3>
@@ -566,7 +718,7 @@ export function renderYearEndAccountsHtml(
   <section class="page">
     <div class="company">${escapeHtml(company.name)}</div>
     <h2 class="section-title">Trial Balance</h2>
-    <p class="center muted">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
+    <p class="period-sub">FOR THE PERIOD ${escapeHtml(startLabel.toUpperCase())} TO ${escapeHtml(endLabel.toUpperCase())}</p>
     <table class="fin">
       <thead>
         <tr>

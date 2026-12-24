@@ -1,5 +1,6 @@
 import { EmailDocumentsForm } from "@/components/forms/email-documents-form";
 import { ClientCorrespondencePanel } from "@/components/forms/client-correspondence-panel";
+import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { listClientDocuments } from "@/server/actions/documents";
 import { listClientEmailLogs } from "@/server/actions/client-communications";
 import {
@@ -152,6 +153,8 @@ export default async function ClientCommunicationsPage({
           )}
         </div>
       </div>
+
+      <ClientDeskWorklogs clientId={clientId} desk="communications" />
     </div>
   );
 }

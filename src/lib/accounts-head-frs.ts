@@ -38,11 +38,26 @@ export const FRS_FACE_GROUP_LABEL: Record<FrsFaceGroup, string> = {
 export function frsFaceGroupForCategory(category: string): FrsFaceGroup {
   if (category === "turnover" || category === "other_income") return "turnover";
   if (category === "cost_of_sales") return "cost_of_sales";
-  if (category === "tax") return "tax";
+  if (
+    category === "tax" ||
+    category === "vat_payment" ||
+    category === "paye_payment" ||
+    category === "ct_payment"
+  ) {
+    return "tax";
+  }
   if (category === "dividends") return "dividends";
   if (category === "drawings" || category === "transfer") return "excluded";
   if (category === "uncategorised") return "review";
-  if (rollsToTradeDebtors(category)) return "debtors";
+  if (
+    rollsToTradeDebtors(category) ||
+    category === "other_debtors" ||
+    category === "trade_creditors" ||
+    category === "loan_repayment" ||
+    category === "other_creditors"
+  ) {
+    return "debtors";
+  }
   if (isCustomCategoryId(category)) return "admin_expenses";
   const note8 = resolveNote8Key(category as Parameters<typeof resolveNote8Key>[0]);
   if (note8 === "finance") return "finance";

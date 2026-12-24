@@ -288,40 +288,107 @@ export function missingBankMonthsInPeriod(
   };
 }
 
-/** Phrase for an accounts period (uses period start day on the first missing month). */
+/** Group parsed months into contiguous calendar runs. */
+function groupContiguousMonths(
+  labels: string[],
+): Array<{ start: { y: number; m0: number }; end: { y: number; m0: number } }> {
+  const parsed = labels
+    .map(parseMonthLabel)
+    .filter((x): x is { y: number; m0: number } => x !== null);
+  if (!parsed.length) return [];
+  const runs: Array<{
+    start: { y: number; m0: number };
+    end: { y: number; m0: number };
+  }> = [];
+  let curStart = parsed[0]!;
+  let curEnd = parsed[0]!;
+  for (let i = 1; i < parsed.length; i++) {
+    const next = parsed[i]!;
+    const prevIdx = curEnd.y * 12 + curEnd.m0;
+    const nextIdx = next.y * 12 + next.m0;
+    if (nextIdx === prevIdx + 1) {
+      curEnd = next;
+    } else {
+      runs.push({ start: curStart, end: curEnd });
+      curStart = next;
+      curEnd = next;
+    }
+  }
+  runs.push({ start: curStart, end: curEnd });
+  return runs;
+}
+
+function cappedEndDay(
+  y: number,
+  m0: number,
+  periodEndIso?: string,
+  now = new Date(),
+): number {
+  let endDay = lastDayOfMonth(y, m0);
+  const today = todayIso(now);
+  const capIso =
+    periodEndIso && /^\d{4}-\d{2}-\d{2}$/.test(periodEndIso)
+      ? periodEndIso < today
+        ? periodEndIso
+        : today
+      : today;
+  const [cy, cm, cd] = capIso.split("-").map(Number);
+  if (cy === y && (cm ?? 1) - 1 === m0 && Number.isFinite(cd)) {
+    endDay = Math.min(endDay, cd!);
+  }
+  return endDay;
+}
+
+/** Phrase for an accounts period (accurate contiguous ranges, capped at period end / today). */
 export function formatMissingPeriodPhraseForAccounts(
   row: MissingMonthsForYear,
   periodStartIso: string,
+  periodEndIso?: string,
+  now = new Date(),
 ): string | null {
   if (!row.missingMonths.length) return null;
-  const first = parseMonthLabel(row.missingMonths[0]!);
-  const last = parseMonthLabel(
-    row.missingMonths[row.missingMonths.length - 1]!,
-  );
-  if (!first || !last) return null;
+  const runs = groupContiguousMonths(row.missingMonths);
+  if (!runs.length) return null;
+
   const [psY, psM, psD] = periodStartIso.split("-").map(Number);
-  let startDay = 1;
-  if (
-    psY === first.y &&
-    (psM ?? 1) - 1 === first.m0 &&
-    Number.isFinite(psD)
-  ) {
-    startDay = psD!;
+
+  if (runs.length === 1) {
+    const { start: first, end: last } = runs[0]!;
+    let startDay = 1;
+    if (
+      psY === first.y &&
+      (psM ?? 1) - 1 === first.m0 &&
+      Number.isFinite(psD)
+    ) {
+      startDay = psD!;
+    }
+    const endDay = cappedEndDay(last.y, last.m0, periodEndIso, now);
+    const startShown = formatStartDay(
+      first.y,
+      first.m0,
+      startDay,
+      first.y !== last.y,
+    );
+    const endShown = formatEndDay(last.y, last.m0, endDay);
+    return `Bank statements missing from ${startShown} to ${endShown}`;
   }
-  const endDay = lastDayOfMonth(last.y, last.m0);
-  const startShown = formatStartDay(
-    first.y,
-    first.m0,
-    startDay,
-    first.y !== last.y,
-  );
-  const endShown = formatEndDay(last.y, last.m0, endDay);
-  return `Bank statements missing from ${startShown} to ${endShown}`;
+
+  const parts = runs.map(({ start, end }) => {
+    const sLabel = `${MONTH_SHORT[start.m0]} ${start.y}`;
+    if (start.y === end.y && start.m0 === end.m0) return sLabel;
+    const eLabel = `${MONTH_SHORT[end.m0]} ${end.y}`;
+    return start.y === end.y
+      ? `${MONTH_SHORT[start.m0]}–${eLabel}`
+      : `${sLabel}–${eLabel}`;
+  });
+  return `Bank statements missing for ${parts.join(", ")}`;
 }
 
 export function missingPeriodIsoBoundsForAccounts(
   row: MissingMonthsForYear,
   periodStartIso: string,
+  periodEndIso?: string,
+  now = new Date(),
 ): { startIso: string; endIso: string } | null {
   if (!row.missingMonths.length) return null;
   const first = parseMonthLabel(row.missingMonths[0]!);
@@ -338,7 +405,7 @@ export function missingPeriodIsoBoundsForAccounts(
   ) {
     startDay = psD!;
   }
-  const endDay = lastDayOfMonth(last.y, last.m0);
+  const endDay = cappedEndDay(last.y, last.m0, periodEndIso, now);
   return {
     startIso: `${first.y}-${String(first.m0 + 1).padStart(2, "0")}-${String(startDay).padStart(2, "0")}`,
     endIso: `${last.y}-${String(last.m0 + 1).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`,

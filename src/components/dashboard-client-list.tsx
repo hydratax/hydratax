@@ -13,6 +13,10 @@ type ClientRow = {
   isEmployer: boolean;
   vrn: string | null;
   companyNumber: string | null;
+  utr?: string | null;
+  nino?: string | null;
+  contactPhone?: string | null;
+  address?: string | null;
 };
 
 const MODULES = [
@@ -59,14 +63,28 @@ export function DashboardClientList({ clients }: { clients: ClientRow[] }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return clients;
-    return clients.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.type.toLowerCase().includes(q) ||
-        (c.vrn ?? "").includes(q) ||
-        (c.companyNumber ?? "").includes(q) ||
-        c.slug.toLowerCase().includes(q),
-    );
+    const qCompact = q.replace(/[\s-]+/g, "");
+    return clients.filter((c) => {
+      const haystack = [
+        c.name,
+        c.type.replace("_", " "),
+        c.vrn,
+        c.companyNumber,
+        c.utr,
+        c.nino,
+        c.contactPhone,
+        c.address,
+        c.slug,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return (
+        haystack.includes(q) ||
+        (qCompact.length > 0 &&
+          haystack.replace(/[\s-]+/g, "").includes(qCompact))
+      );
+    });
   }, [clients, query]);
 
   return (
@@ -115,7 +133,7 @@ export function DashboardClientList({ clients }: { clients: ClientRow[] }) {
       <input
         id="client-search"
         className="input max-w-md"
-        placeholder="Search name, VRN, company number…"
+        placeholder="Search name, NI, UTR, postcode, phone, VRN…"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />

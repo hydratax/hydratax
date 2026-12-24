@@ -21,6 +21,7 @@ import { ClientWorkStagePanel } from "@/components/forms/client-work-stage-panel
 import { ClientWorkingLogs } from "@/components/client-working-logs";
 import { ClientEmailsSent } from "@/components/client-emails-sent";
 import { listClientEmailLogs } from "@/server/actions/client-communications";
+import { listAuditEvents } from "@/server/audit/log";
 import { normalizeWorkStage } from "@/lib/client-work-stage";
 import {
   addressOverviewLines,
@@ -50,21 +51,28 @@ export default async function ClientOverviewPage({
   const { client, slug, clientId } = await loadClientPage(ref);
   const canInvoices = canAccessModule(session.moduleAccesses, "invoices");
   const isLtd = client.type === "limited_company";
-  const [connection, invoices, ct600Returns, practiceDirectors, emailLogs] =
-    await Promise.all([
-      getConnectionStatus(clientId).catch(() => ({
-        connected: false,
-        hmrcEnv: "sandbox" as const,
-        scopes: "",
-      })),
-      canInvoices
-        ? listClientInvoices(clientId).catch(() => [])
-        : Promise.resolve([]),
-      isLtd ? listCt600Returns(clientId).catch(() => []) : Promise.resolve([]),
-      // Ltd overview needs directors for this company; skip practice-wide scan otherwise.
-      isLtd ? listPracticeDirectors().catch(() => []) : Promise.resolve([]),
-      listClientEmailLogs(clientId).catch(() => []),
-    ]);
+  const [
+    connection,
+    invoices,
+    ct600Returns,
+    practiceDirectors,
+    emailLogs,
+    auditEvents,
+  ] = await Promise.all([
+    getConnectionStatus(clientId).catch(() => ({
+      connected: false,
+      hmrcEnv: "sandbox" as const,
+      scopes: "",
+    })),
+    canInvoices
+      ? listClientInvoices(clientId).catch(() => [])
+      : Promise.resolve([]),
+    isLtd ? listCt600Returns(clientId).catch(() => []) : Promise.resolve([]),
+    // Ltd overview needs directors for this company; skip practice-wide scan otherwise.
+    isLtd ? listPracticeDirectors().catch(() => []) : Promise.resolve([]),
+    listClientEmailLogs(clientId).catch(() => []),
+    listAuditEvents({ clientId, limit: 150 }).catch(() => []),
+  ]);
   const workStage = normalizeWorkStage(client.deskProfile?.workStage);
   const workLog = client.deskProfile?.workLog ?? [];
   const ch =
@@ -512,6 +520,16 @@ export default async function ClientOverviewPage({
         <ClientWorkingLogs
           desk="all"
           workLog={workLog}
+          auditEvents={auditEvents.map((ev) => ({
+            id: String(ev.id),
+            action: String(ev.action),
+            entityType: String(ev.entityType),
+            createdAt:
+              ev.createdAt instanceof Date
+                ? ev.createdAt.toISOString()
+                : String(ev.createdAt),
+            detail: ev.detail,
+          }))}
           emails={emailLogs.map((l) => ({
             id: l.id,
             subject: l.subject,

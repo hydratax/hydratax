@@ -198,7 +198,9 @@ export function assertModuleAccess(
 export function tabKeyToModule(key: string): AppModule {
   if (key === "self-assessment") return "self_assessment";
   if (key === "sa800") return "self_assessment";
-  if (key === "corporation-tax") return "corporation_tax";
+  if (key === "corporation-tax" || key === "accounts-desk") {
+    return "corporation_tax";
+  }
   if (key === "time-fees") return "invoices";
   if (
     key === "aml" ||

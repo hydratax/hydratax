@@ -1,10 +1,16 @@
 import Link from "next/link";
-import { getYearEndAccountsDraftFromBank } from "@/server/actions/bank";
+import {
+  getYearEndAccountsDraftFromBank,
+  listBankTransactions,
+} from "@/server/actions/bank";
+import { getBankLedger, getLivePlFromBank } from "@/server/actions/bank-ledger";
+import { listCt600Returns } from "@/server/actions/ct600";
+import { emptyBankLedger } from "@/lib/bank-ledger";
+import { CtAccountsProduction } from "@/components/forms/ct-accounts-production";
 import type { ClientCompaniesHouseSnapshot } from "@/server/companies-house/enrich-client";
-import { AccountsPackPeriodForm } from "@/components/forms/accounts-pack-period-form";
 import { AccountsPackStatements } from "@/components/forms/accounts-pack-statements";
-import { AccountsComparativesForm } from "@/components/forms/accounts-comparatives-form";
 import { AccountsPackEmailButton } from "@/components/forms/accounts-pack-email-button";
+import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { loadClientPage } from "@/server/clients/resolve-client-page";
 import {
   formatStatementAmount,
@@ -13,7 +19,9 @@ import {
 import {
   companiesHouseAccountsPeriod,
   comparativesHaveFigures,
+  listRelevantCorporationTaxPeriods,
 } from "@/lib/accounting-periods";
+import { comparativesFromCt600Figures } from "@/server/accounts/extract-filed-comparatives";
 import { loadPriorYearComparatives } from "@/server/accounts/load-prior-year-comparatives";
 
 function gbp(pence: number) {
@@ -42,110 +50,145 @@ export default async function AccountsPackPage({
     accountsPeriodEnd: ch?.accountsPeriodEnd,
     lastAccountsMadeUpTo: ch?.lastAccountsMadeUpTo,
   });
-  const periodEnd =
-    q.end && /^\d{4}-\d{2}-\d{2}$/.test(q.end) ? q.end : poa.end;
-  const periodStart =
-    q.start && /^\d{4}-\d{2}-\d{2}$/.test(q.start) ? q.start : poa.start;
-
-  const draft = await getYearEndAccountsDraftFromBank(
-    clientId,
-    periodStart,
-    periodEnd,
+  const hasSelectedPeriod = Boolean(
+    q.start &&
+      q.end &&
+      /^\d{4}-\d{2}-\d{2}$/.test(q.start) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(q.end),
   );
-  const priorLoaded = await loadPriorYearComparatives({
-    clientId,
-    companyNumber: ch?.companyNumber ?? null,
-    periodEnd,
-    savedComparatives:
-      "accountsComparatives" in client ? client.accountsComparatives : null,
+
+  const [bankTxs, livePl, ledger, ctReturns] = await Promise.all([
+    listBankTransactions(clientId).catch(() => []),
+    getLivePlFromBank(clientId).catch(() => null),
+    getBankLedger(clientId).catch(() => emptyBankLedger()),
+    listCt600Returns(clientId).catch(() => []),
+  ]);
+
+  const ctPeriods = listRelevantCorporationTaxPeriods({
+    incorporatedOn: ch?.incorporatedOn ?? null,
+    accountsPeriodEnd: ch?.accountsPeriodEnd ?? null,
+    lastAccountsMadeUpTo: ch?.lastAccountsMadeUpTo ?? null,
   });
+
+  // When no period is explicitly in the URL, automatically pick the active period that has saved bank lines
+  let periodStart = hasSelectedPeriod ? q.start! : poa.start;
+  let periodEnd = hasSelectedPeriod ? q.end! : poa.end;
+  if (!hasSelectedPeriod && bankTxs.length > 0) {
+    const candidates = [
+      { start: poa.start, end: poa.end },
+      ...ctPeriods.map((p) => ({ start: p.start, end: p.end })),
+      ...ctReturns.map((r) => ({ start: r.periodStart, end: r.periodEnd })),
+    ];
+    const best = candidates
+      .map((p) => ({
+        ...p,
+        count: bankTxs.filter((t) => t.dated >= p.start && t.dated <= p.end).length,
+      }))
+      .filter((p) => p.count > 0)
+      .sort((a, b) => b.count - a.count || b.end.localeCompare(a.end))[0];
+    if (best) {
+      periodStart = best.start;
+      periodEnd = best.end;
+    }
+  }
+
+  const [draft, priorLoaded] = await Promise.all([
+    getYearEndAccountsDraftFromBank(clientId, periodStart, periodEnd),
+    loadPriorYearComparatives({
+      clientId,
+      companyNumber: ch?.companyNumber ?? null,
+      periodEnd,
+      savedComparatives:
+        "accountsComparatives" in client ? client.accountsComparatives : null,
+    }),
+  ]);
+
+  const showStatements = hasSelectedPeriod || bankTxs.length > 0;
+
+  const apLedger = livePl?.ledger ?? ledger;
+  const apPl = livePl?.pl ?? {
+    turnoverPence: draft.turnoverPence,
+    costOfSalesPence: draft.costOfSalesPence,
+    grossProfitPence: draft.grossProfitPence,
+    expensesPence: draft.adminExpensesPence,
+    depreciationPence: 0,
+    financeCostsPence: 0,
+    mortgageInterestPaidPence: 0,
+    mortgageInterestDuePence: 0,
+    profitBeforeTaxPence: draft.profitBeforeTaxPence,
+    fixedAssetsNbvPence: 0,
+    propertyCostPence: 0,
+    loansClosingPence: 0,
+    mortgagesClosingPence: 0,
+    lineCount: draft.lineCount,
+    uncategorisedCount: draft.uncategorisedCount,
+  };
   const comparatives = priorLoaded.comparatives;
-  const showPriorYear =
-    !poa.firstYear && comparativesHaveFigures(comparatives);
-  const prior = showPriorYear
-    ? priorFiguresForStatements(comparatives)
-    : null;
-  const priorSourceNote =
-    priorLoaded.source === "ct600"
-      ? `Loaded from prior CT600${priorLoaded.madeUpTo ? ` (${priorLoaded.madeUpTo})` : ""}.`
-      : priorLoaded.source === "companies_house"
-        ? `Loaded from Companies House filing${priorLoaded.madeUpTo ? ` (${priorLoaded.madeUpTo})` : ""}.`
-        : priorLoaded.source === "saved"
-          ? "Using your saved prior-year figures."
-          : null;
+  const showPriorYear = !poa.firstYear;
+  const prior =
+    showPriorYear && comparativesHaveFigures(comparatives)
+      ? priorFiguresForStatements(comparatives)
+      : null;
 
   return (
     <div>
-      <p className="mb-4 text-sm text-ink-soft">
-        Year-end accounts from bank statements · review heads · print PDF pack
-      </p>
-      {client.deskProfile?.portal ? (
-        <p className="mb-4 text-sm text-ink-soft">
-          {client.deskProfile.portal.approveAccounts
-            ? "The client has approved the annual accounts on their link."
-            : "The client link is active. Accounts filing waits until they approve them."}
-        </p>
-      ) : null}
-
-      <div className="mt-6 space-y-6">
-        <AccountsPackPeriodForm
+      <div className="space-y-6">
+        <CtAccountsProduction
+          clientId={clientId}
           clientSlug={slug}
+          clientEmail={client.contactEmail ?? null}
           periodStart={periodStart}
           periodEnd={periodEnd}
+          selectedStart={showStatements ? periodStart : null}
+          selectedEnd={showStatements ? periodEnd : null}
+          periods={[
+            ...ctPeriods.map((p) => ({ start: p.start, end: p.end })),
+            ...ctReturns.map((r) => ({ start: r.periodStart, end: r.periodEnd })),
+          ]}
+          priorReturnPeriodEnds={ctReturns
+            .filter(
+              (r) =>
+                r.status === "submitted" ||
+                (r.figures &&
+                  typeof r.figures === "object" &&
+                  comparativesHaveFigures(
+                    comparativesFromCt600Figures(
+                      r.figures as Record<string, unknown>,
+                    ),
+                  )),
+            )
+            .map((r) => r.periodEnd)}
+          transactions={bankTxs.map((t) => ({
+            id: String(t.id),
+            dated: String(t.dated),
+            description: String(t.description),
+            amountPence: Number(t.amountPence),
+            category: String(t.category),
+          }))}
+          ledger={apLedger}
+          pl={apPl}
         />
 
-        {showPriorYear ? (
-          <AccountsComparativesForm
-            clientId={clientId}
-            initial={comparatives}
-            priorYearLabel={String(Number(periodEnd.slice(0, 4)) - 1)}
-            sourceNote={priorSourceNote}
-          />
-        ) : null}
-
-        <div className="panel p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="display text-2xl text-ink">Draft figures</h2>
-              <p className="mt-1 text-sm text-ink-soft">
-                From {draft.lineCount} bank lines
-                {draft.uncategorisedCount
-                  ? ` · ${draft.uncategorisedCount} still need review`
-                  : ""}
-                . Reallocate categories on the{" "}
-                <Link
-                  href={`/clients/${slug}/bank`}
-                  className="text-sea underline"
-                >
-                  Bank
-                </Link>{" "}
-                page, then refresh.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <AccountsPackEmailButton
-                clientId={clientId}
-                contactEmail={client.contactEmail}
-                companyName={client.name}
-                periodStart={periodStart}
-                periodEnd={periodEnd}
-              />
-              <Link
-                href={`/clients/${slug}/bank#year-end-assets`}
-                className="btn btn-secondary"
-              >
-                Assets &amp; capital allowances
-              </Link>
-              <a
-                href={`/clients/${slug}/accounts-pack/print?start=${periodStart}&end=${periodEnd}`}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-primary"
-              >
-                Open printable pack
-              </a>
-            </div>
-          </div>
+        {showStatements ? (
+          <>
+            <div className="panel p-5">
+              <div>
+                <h2 className="display text-2xl text-ink">Draft figures</h2>
+                <p className="mt-1 text-sm text-ink-soft">
+                  From {draft.lineCount} bank lines
+                  {draft.uncategorisedCount
+                    ? ` · ${draft.uncategorisedCount} still need review`
+                    : ""}
+                  . Reallocate categories on the{" "}
+                  <Link
+                    href={`/clients/${slug}/bank`}
+                    className="text-sea underline"
+                  >
+                    Bank
+                  </Link>{" "}
+                  page, then refresh.
+                </p>
+              </div>
 
           <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-line bg-sand/40 p-3">
@@ -188,12 +231,37 @@ export default async function AccountsPackPage({
           )}
         </div>
 
-        <AccountsPackStatements
-          draft={draft}
-          companyName={client.name}
-          showPriorYear={showPriorYear}
-          prior={prior}
-        />
+            <AccountsPackStatements
+              clientId={clientId}
+              draft={draft}
+              companyName={client.name}
+              showPriorYear={showPriorYear}
+              prior={prior}
+              initialComparatives={comparatives}
+              ledger={apLedger}
+            />
+
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+              <AccountsPackEmailButton
+                clientId={clientId}
+                contactEmail={client.contactEmail}
+                companyName={client.name}
+                periodStart={periodStart}
+                periodEnd={periodEnd}
+              />
+              <a
+                href={`/clients/${slug}/accounts-pack/print?start=${periodStart}&end=${periodEnd}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-primary"
+              >
+                Open printable pack
+              </a>
+            </div>
+          </>
+        ) : null}
+
+        <ClientDeskWorklogs clientId={clientId} desk="accounts" />
       </div>
     </div>
   );

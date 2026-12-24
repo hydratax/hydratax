@@ -6,6 +6,7 @@ import { requireSession } from "@/server/auth/session";
 import { isDemoMode, isMemoryStore, isSupabaseConfigured } from "@/lib/env";
 import { demoStore } from "@/server/demo/store";
 import { getClient } from "@/server/actions/clients";
+import { appendAuditEvent } from "@/server/audit/log";
 import {
   EMPTY_COMPARATIVES,
   parseComparatives,
@@ -36,10 +37,32 @@ const comparativesSchema = z.object({
   creditorsAfterOneYearPence: pence,
   shareCapitalPence: pence,
   profitAndLossReservePence: pence,
+  priorTradeDebtorsPence: pence,
+  priorTaxDebtorsPence: pence,
+  priorOtherDebtorsDetailPence: pence,
+  priorTradeCreditorsPence: pence,
+  priorCtCreditorPence: pence,
+  priorVatCreditorPence: pence,
+  priorPayeCreditorPence: pence,
+  priorOtherCreditorsPence: pence,
+  priorBankLoansPence: pence,
+  priorDirectorsLoanPence: pence,
+  priorOtherLongTermCreditorsPence: pence,
+  priorNote1: z
+    .record(
+      z.string(),
+      z.object({
+        costCfPence: z.number(),
+        depCfPence: z.number(),
+      }),
+    )
+    .nullable()
+    .optional(),
+  priorNote8: z.record(z.string(), z.number()).nullable().optional(),
 });
 
 export async function saveAccountsComparatives(
-  input: z.infer<typeof comparativesSchema>,
+  input: z.input<typeof comparativesSchema>,
 ) {
   const session = await requireSession();
   if (session.role === "readonly") throw new Error("Forbidden");
@@ -85,6 +108,16 @@ export async function saveAccountsComparatives(
         and(eq(clients.id, client.id), eq(clients.practiceId, session.practiceId)),
       );
   }
+
+  await appendAuditEvent({
+    practiceId: session.practiceId,
+    clientId: client.id,
+    actorId: session.userId,
+    action: "accounts_comparatives.save",
+    entityType: "accounts_comparatives",
+    entityId: client.id,
+    detail: { summary: "Prior-year comparatives & notes saved" },
+  });
 
   revalidatePath(`/clients/${client.id}`);
   revalidatePath(`/clients/${client.id}/accounts-pack`);

@@ -6,6 +6,7 @@ import {
 import { getPaymentGatewayStatus } from "@/server/actions/payment-gateways";
 import { requireModule } from "@/server/auth/session";
 import { InvoiceWorkspace } from "@/components/forms/invoice-workspace";
+import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { redirect } from "next/navigation";
 import { loadClientPage } from "@/server/clients/resolve-client-page";
 import { getPracticeLetterhead } from "@/server/actions/letterhead";
@@ -77,6 +78,7 @@ export default async function ClientInvoicesPage({
         stripeConnected={Boolean(gateways.stripe.accountId)}
         previewInvoiceNumber={previewInvoiceNumber}
       />
+      <ClientDeskWorklogs clientId={clientId} desk="invoices" />
     </div>
   );
 }

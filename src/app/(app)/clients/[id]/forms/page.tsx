@@ -1,4 +1,5 @@
 import { FormsAndLettersWorkspace } from "@/components/forms/forms-and-letters-workspace";
+import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { listClientOnboardingForms } from "@/server/actions/onboarding-forms";
 import { listClientLetters } from "@/server/actions/client-letters";
 import { getPracticeLetterhead } from "@/server/actions/letterhead";
@@ -18,13 +19,16 @@ export default async function ClientFormsPage({
   ]);
 
   return (
-    <FormsAndLettersWorkspace
-      clientId={clientId}
-      clientSlug={slug}
-      contactEmail={client.contactEmail ?? null}
-      initialForms={forms}
-      initialLetters={letters}
-      letterhead={letterhead}
-    />
+    <div>
+      <FormsAndLettersWorkspace
+        clientId={clientId}
+        clientSlug={slug}
+        contactEmail={client.contactEmail ?? null}
+        initialForms={forms}
+        initialLetters={letters}
+        letterhead={letterhead}
+      />
+      <ClientDeskWorklogs clientId={clientId} desk="forms" />
+    </div>
   );
 }

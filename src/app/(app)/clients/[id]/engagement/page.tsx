@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { EngagementForm } from "@/components/forms/engagement-form";
+import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { loadClientPage } from "@/server/clients/resolve-client-page";
 
 export default async function EngagementPage({
@@ -37,6 +38,7 @@ export default async function EngagementPage({
         initial={client.deskProfile?.engagement ?? null}
         initialPortal={client.deskProfile?.portal ?? null}
       />
+      <ClientDeskWorklogs clientId={clientId} desk="engagement" />
     </div>
   );
 }

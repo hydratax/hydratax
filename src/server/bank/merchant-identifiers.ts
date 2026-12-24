@@ -36,33 +36,23 @@ function rowMatches(row: MerchantIdentifierRow, description: string): boolean {
 async function loadIdentifiers(
   practiceId?: string | null,
 ): Promise<MerchantIdentifierRow[]> {
-  if (!isD1Configured()) return [];
-  const now = Date.now();
-  if (!practiceId && cachedGlobal && now - cacheAt < CACHE_MS) {
-    return cachedGlobal;
-  }
+  if (!isD1Configured() || !practiceId) return [];
 
   const rows = await d1Query<MerchantIdentifierRow>(
     `SELECT id, practice_id, pattern, match_type, category, label, priority
      FROM merchant_identifiers
-     WHERE practice_id IS NULL OR practice_id = ?
+     WHERE practice_id = ?
      ORDER BY priority DESC, label ASC`,
-    [practiceId ?? ""],
+    [practiceId],
   );
 
-  const mapped = rows.map((r) => ({
+  return rows.map((r) => ({
     ...r,
     category: String(r.category),
     match_type: (r.match_type === "regex" ? "regex" : "contains") as
       | "contains"
       | "regex",
   }));
-
-  if (!practiceId) {
-    cachedGlobal = mapped.filter((r) => !r.practice_id);
-    cacheAt = now;
-  }
-  return mapped;
 }
 
 function matchFromRows(

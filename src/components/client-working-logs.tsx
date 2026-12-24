@@ -1,5 +1,7 @@
 import {
+  deskFromAuditEvent,
   deskFromEmailKind,
+  formatAuditEventForDesk,
   formatWorkLogWhen,
   workLogMatchesDesk,
   WORK_STAGE_LABEL,
@@ -16,38 +18,77 @@ type EmailRow = {
   kind: string;
 };
 
+export type AuditLogRow = {
+  id: string;
+  action: string;
+  entityType: string;
+  createdAt: string;
+  detail?: unknown;
+};
+
 const DESK_TITLE: Record<ClientWorkDesk | "all", string> = {
-  all: "Worklogs",
-  overview: "Worklogs",
-  sa: "Self Assessment worklogs",
-  ct: "Corporation Tax worklogs",
-  vat: "VAT worklogs",
-  paye: "PAYE worklogs",
+  all: "Activity & change logs",
+  overview: "Activity & change logs",
+  accounts: "Accounts Production logs",
+  books: "Books & Bank logs",
+  sa: "Self Assessment logs",
+  ct: "Corporation Tax logs",
+  vat: "VAT logs",
+  paye: "PAYE logs",
+  documents: "Documents logs",
+  invoices: "Invoices logs",
+  engagement: "Engagement logs",
+  aml: "AML logs",
+  time_fees: "Time & Fees logs",
+  communications: "Communications logs",
+  forms: "Forms logs",
+  portal: "Client Portal logs",
 };
 
 /**
- * Closed dropdown of every interaction for this client on this desk.
- * Bulk emails are included when they were sent to this client.
+ * Closed dropdown of every change, interaction, and email for this client on this section.
  */
 export function ClientWorkingLogs({
   workLog,
   emails,
+  auditEvents = [],
   stage,
   desk = "all",
   defaultOpen = false,
 }: {
   workLog: ClientWorkLogEntry[];
   emails: EmailRow[];
+  auditEvents?: AuditLogRow[];
   stage?: ClientWorkStage;
-  /** Filter to one desk area; overview/all show everything relevant. */
+  /** Filter to one desk area; overview/all show everything. */
   desk?: ClientWorkDesk | "all";
   defaultOpen?: boolean;
 }) {
-  const scopedLog = workLog.filter((e) => workLogMatchesDesk(e, desk));
-  const scopedEmails =
-    desk === "all"
-      ? emails
-      : emails.filter((e) => deskFromEmailKind(e.kind) === desk);
+  const showAll = desk === "all" || desk === "overview";
+  const scopedLog = showAll
+    ? workLog
+    : workLog.filter((e) => workLogMatchesDesk(e, desk));
+  const scopedEmails = showAll
+    ? emails
+    : emails.filter((e) => {
+        const d = deskFromEmailKind(e.kind);
+        if (desk === "communications") return true;
+        if (desk === "accounts" && d === "ct") {
+          return /account|year.?end|pack/i.test(`${e.kind} ${e.subject}`);
+        }
+        return d === desk;
+      });
+  const scopedAudits = showAll
+    ? auditEvents
+    : auditEvents.filter((ev) => {
+        const d = deskFromAuditEvent(ev.action, ev.entityType);
+        if (d === desk) return true;
+        // Accounts Production also shows bank/CT-accounts links when relevant
+        if (desk === "accounts" && ev.action === "ct600.connect_accounts") {
+          return true;
+        }
+        return false;
+      });
 
   const merged: Array<{
     id: string;
@@ -63,6 +104,20 @@ export function ClientWorkingLogs({
       detail: e.detail,
       kind: e.kind,
     })),
+    ...scopedAudits.map((ev) => {
+      const formatted = formatAuditEventForDesk(
+        ev.action,
+        ev.entityType,
+        ev.detail,
+      );
+      return {
+        id: `audit-${ev.id}`,
+        at: ev.createdAt,
+        label: formatted.label,
+        detail: formatted.detail,
+        kind: "change",
+      };
+    }),
     ...scopedEmails
       .filter(
         (e) =>
@@ -112,7 +167,7 @@ export function ClientWorkingLogs({
         </div>
       </summary>
       {count === 0 ? (
-        <p className="p-5 text-sm text-ink-soft">No worklogs yet.</p>
+        <p className="p-5 text-sm text-ink-soft">No logs recorded yet.</p>
       ) : (
         <ul className="divide-y divide-line">
           {merged.map((row) => (

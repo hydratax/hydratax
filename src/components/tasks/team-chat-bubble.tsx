@@ -2,14 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import {
-  listChatClients,
-  listChatMembers,
-  listChatMessages,
-  listChatUnreadBySender,
-  markChatThreadRead,
-  sendChatMessage,
-} from "@/server/actions/chat";
+import { sendChatMessage } from "@/server/actions/chat";
 import type { PracticeChatMessage } from "@/lib/practice-tasks";
 
 type Member = { userId: string; name: string; email: string };
@@ -19,6 +12,7 @@ type ChatClient = {
   name: string;
   subtitle: string | null;
   kind: "company" | "person";
+  searchText?: string;
 };
 
 const CLIENT_TOKEN_RE = /\[\[client:([^|\]]+)\|([^|\]]+)\|([^\]]*)\]\]/g;
@@ -141,11 +135,14 @@ export function TeamChatBubble({
   const filteredClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
     if (!q) return clients.slice(0, 40);
+    const qCompact = q.replace(/[\s-]+/g, "");
     return clients
       .filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
-          (c.subtitle ?? "").toLowerCase().includes(q),
+          (c.subtitle ?? "").toLowerCase().includes(q) ||
+          (c.searchText ?? "").includes(q) ||
+          (qCompact.length > 0 && (c.searchText ?? "").includes(qCompact)),
       )
       .slice(0, 40);
   }, [clients, clientSearch]);
@@ -161,37 +158,181 @@ export function TeamChatBubble({
     );
   }, [messages, msgSearch]);
 
-  const refreshThread = useCallback(async (peer: string | null) => {
-    const [msgs, counts] = await Promise.all([
-      listChatMessages(peer),
-      listChatUnreadBySender(),
-    ]);
-    setMessages(msgs);
-    setUnreadBySender(counts);
-    setUnreadTotal(Object.values(counts).reduce((s, n) => s + n, 0));
+  const threadCacheRef = useRef<Record<string, PracticeChatMessage[]>>({});
+  const activeKeyRef = useRef<string>("__team__");
+  const bootstrappedRef = useRef(false);
+  const clientsLoadedRef = useRef(false);
+  const [clientsLoading, setClientsLoading] = useState(false);
+
+  const loadClientsFast = useCallback(async () => {
+    if (clientsLoadedRef.current) return;
+    clientsLoadedRef.current = true;
+    // Instant hydrate from sessionStorage if already fetched during this browser session
+    try {
+      const raw = window.sessionStorage.getItem("hydratax:chat-clients-v3");
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          ts?: number;
+          clients?: Array<{
+            id: string;
+            href: string;
+            name: string;
+            subtitle: string | null;
+            kind: "company" | "person";
+          }>;
+        };
+        if (
+          parsed?.ts &&
+          Date.now() - parsed.ts < 120_000 &&
+          Array.isArray(parsed.clients)
+        ) {
+          setClients(parsed.clients);
+          return;
+        }
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+    setClientsLoading(true);
+    try {
+      const res = await fetch("/api/chat?type=clients", { cache: "no-store" });
+      if (!res.ok) {
+        clientsLoadedRef.current = false;
+        return;
+      }
+      const data = (await res.json()) as {
+        clients?: Array<{
+          id: string;
+          href: string;
+          name: string;
+          subtitle: string | null;
+          kind: "company" | "person";
+        }>;
+      };
+      if (Array.isArray(data.clients)) {
+        setClients(data.clients);
+        try {
+          window.sessionStorage.setItem(
+            "hydratax:chat-clients-v3",
+            JSON.stringify({ ts: Date.now(), clients: data.clients }),
+          );
+        } catch {
+          /* ignore quota errors */
+        }
+      }
+    } catch {
+      clientsLoadedRef.current = false;
+    } finally {
+      setClientsLoading(false);
+    }
   }, []);
+
+  const bootstrapAllThreads = useCallback(async () => {
+    try {
+      const res = await fetch("/api/chat?type=bootstrap", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        members?: Array<{ userId: string; name: string; email: string }>;
+        unread?: Record<string, number>;
+        threads?: Record<string, PracticeChatMessage[]>;
+      };
+      if (Array.isArray(data.members)) {
+        setMembers(data.members);
+      }
+      if (data.unread) {
+        setUnreadBySender(data.unread);
+        setUnreadTotal(
+          Object.values(data.unread).reduce((s, n) => s + n, 0),
+        );
+      }
+      if (data.threads && typeof data.threads === "object") {
+        bootstrappedRef.current = true;
+        for (const [k, list] of Object.entries(data.threads)) {
+          threadCacheRef.current[k] = list;
+        }
+        const curKey = activeKeyRef.current;
+        setMessages(threadCacheRef.current[curKey] ?? []);
+      }
+    } catch {
+      /* ignore transient network error */
+    }
+  }, []);
+
+  const refreshThread = useCallback(async (peer: string | null) => {
+    const key = peer ?? "__team__";
+    try {
+      const res = await fetch(
+        `/api/chat?type=messages&peer=${encodeURIComponent(key)}`,
+        { cache: "no-store" },
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        messages?: PracticeChatMessage[];
+        unread?: Record<string, number>;
+      };
+      if (Array.isArray(data.messages)) {
+        threadCacheRef.current[key] = data.messages;
+        if (activeKeyRef.current === key) {
+          setMessages(data.messages);
+        }
+      }
+      if (data.unread) {
+        setUnreadBySender(data.unread);
+        setUnreadTotal(
+          Object.values(data.unread).reduce((s, n) => s + n, 0),
+        );
+      }
+    } catch {
+      /* ignore transient network error */
+    }
+  }, []);
+
+  // Preload ALL threads + members + client directory once when chat opens
+  useEffect(() => {
+    if (!open) return;
+    void loadClientsFast();
+    if (!bootstrappedRef.current) {
+      void bootstrapAllThreads();
+    }
+  }, [open, loadClientsFast, bootstrapAllThreads]);
 
   useEffect(() => {
     if (!open) return;
-    let active = true;
-    (async () => {
-      if (members.length === 0) {
-        const list = await listChatMembers();
-        if (active) setMembers(list);
-      }
-      if (selectedPeer) {
-        await markChatThreadRead(selectedPeer);
-      }
-      if (active) await refreshThread(selectedPeer);
-    })();
+    const key = selectedPeer ?? "__team__";
+    activeKeyRef.current = key;
+    // Instant UI switch from per-thread cache (0ms latency!)
+    setMessages(threadCacheRef.current[key] ?? []);
+
+    // Fire-and-forget non-blocking mark_read + optimistic unread badge clear
+    if (selectedPeer) {
+      setUnreadBySender((prev) => {
+        if (!prev[selectedPeer]) return prev;
+        const next = { ...prev };
+        delete next[selectedPeer];
+        setUnreadTotal(Object.values(next).reduce((s, n) => s + n, 0));
+        return next;
+      });
+      void fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mark_read", peerUserId: selectedPeer }),
+      });
+    }
+
+    // Only hit the network on thread switch if we haven't bootstrapped all threads yet
+    if (!bootstrappedRef.current) {
+      void refreshThread(selectedPeer);
+    }
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       void refreshThread(selectedPeer);
     }, 8000);
     return () => {
-      active = false;
       window.clearInterval(id);
     };
-  }, [open, selectedPeer, members.length, refreshThread]);
+  }, [open, selectedPeer, refreshThread]);
 
   useEffect(() => {
     if (open && !msgSearch.trim()) {
@@ -681,14 +822,14 @@ export function TeamChatBubble({
                         autoFocus
                         value={clientSearch}
                         onChange={(e) => setClientSearch(e.target.value)}
-                        placeholder="Search client profile…"
+                        placeholder="Search name, NI, UTR, postcode, phone…"
                         className="w-full rounded-lg border border-line px-2.5 py-1 text-xs focus:border-sea focus:outline-none"
                       />
                     </div>
                     <div className="flex-1 overflow-y-auto p-1">
                       {filteredClients.length === 0 ? (
                         <p className="px-2 py-3 text-center text-xs text-ink-soft">
-                          No matching clients.
+                          {clientsLoading ? "Loading clients…" : "No matching clients."}
                         </p>
                       ) : (
                         filteredClients.map((c) => (
@@ -788,13 +929,12 @@ export function TeamChatBubble({
                     <button
                       type="button"
                       title="Attach client profile"
-                      onClick={async () => {
+                      onClick={() => {
                         const next = !clientPickerOpen;
                         setClientPickerOpen(next);
                         setEmojiOpen(false);
-                        if (next && clients.length === 0) {
-                          const list = await listChatClients();
-                          setClients(list);
+                        if (next && !clientsLoadedRef.current) {
+                          void loadClientsFast();
                         }
                       }}
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-sand/40 text-sm hover:bg-sand"

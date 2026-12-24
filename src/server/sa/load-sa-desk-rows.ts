@@ -25,6 +25,8 @@ export async function loadSaDeskRows(clients: ClientRow[]) {
       type: c.type,
       utr: c.utr,
       nino: c.nino,
+      contactPhone: c.contactPhone ?? null,
+      address: c.address ?? null,
       workStage: normalizeWorkStage(c.deskProfile?.workStage),
       customStatus: c.deskProfile?.customStatuses?.sa ?? null,
     }));

@@ -63,10 +63,10 @@ export function CtMissingBankChase({
     [datedIsos, periodStart, periodEnd],
   );
   const phrase = coverage
-    ? formatMissingPeriodPhraseForAccounts(coverage, periodStart)
+    ? formatMissingPeriodPhraseForAccounts(coverage, periodStart, periodEnd)
     : null;
   const bounds = coverage
-    ? missingPeriodIsoBoundsForAccounts(coverage, periodStart)
+    ? missingPeriodIsoBoundsForAccounts(coverage, periodStart, periodEnd)
     : null;
 
   if (!coverage?.missingMonths.length || !phrase || !bounds) return null;

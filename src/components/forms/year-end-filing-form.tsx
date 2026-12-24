@@ -1,11 +1,13 @@
 "use client";
 
+import { getYearEndAccountsDraftFromBank } from "@/server/actions/bank";
 import { UkDateField } from "@/components/forms/uk-date-field";
 
 import Link from "next/link";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
   type ReactNode,
@@ -582,6 +584,104 @@ export function YearEndFilingForm({
   const [plOpen, setPlOpen] = useState(false);
   const [bsOpen, setBsOpen] = useState(false);
   const [taxOpen, setTaxOpen] = useState(false);
+
+  // Auto-load prepared Accounts Production figures for the matching accounting period
+  // when the CT600 form has not been manually filled yet.
+  const syncedAccountsKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!clientId || !periodStart || !periodEnd) return;
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodStart) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)
+    ) {
+      return;
+    }
+    const key = `${clientId}:${periodStart}:${periodEnd}`;
+    if (syncedAccountsKey.current === key) return;
+    if (yearHasAnyFigures(plCurrent) || yearHasAnyFigures(bsCurrent)) {
+      syncedAccountsKey.current = key;
+      return;
+    }
+    let alive = true;
+    syncedAccountsKey.current = key;
+    getYearEndAccountsDraftFromBank(clientId, periodStart, periodEnd)
+      .then((draft) => {
+        if (!alive) return;
+        const hasPl =
+          draft.turnoverPence !== 0 ||
+          draft.costOfSalesPence !== 0 ||
+          draft.adminExpensesPence !== 0;
+        const hasBs =
+          (draft.balanceSheet.fixedAssetsPence ?? 0) !== 0 ||
+          (draft.balanceSheet.cashAtBankPence ?? 0) !== 0 ||
+          draft.balanceSheet.otherDebtorsPence !== 0 ||
+          (draft.balanceSheet.creditorsAfterOneYearPence ?? 0) !== 0 ||
+          (draft.balanceSheet.shareCapitalPence ?? 0) !== 0;
+        if (!hasPl && !hasBs) return;
+
+        const p = (pence: number | null | undefined) =>
+          pence != null && pence !== 0 ? (pence / 100).toFixed(2) : "";
+
+        if (hasPl) {
+          const staffPence =
+            (draft.note8?.directors_remuneration ?? 0) +
+            (draft.note8?.salaries ?? 0);
+          const depPence = draft.note8?.depreciation ?? 0;
+          const otherPence = Math.max(
+            0,
+            draft.adminExpensesPence - staffPence - depPence,
+          );
+          setPlCurrent((prev) =>
+            yearHasAnyFigures(prev)
+              ? prev
+              : {
+                  ...prev,
+                  turnover: p(draft.turnoverPence),
+                  costOfMaterials: p(draft.costOfSalesPence),
+                  staffCosts: p(staffPence),
+                  depreciation: p(depPence),
+                  otherCharges: p(otherPence),
+                },
+          );
+        }
+
+        if (hasBs) {
+          const currentAssetsPence =
+            (draft.balanceSheet.cashAtBankPence ?? 0) +
+            (draft.balanceSheet.otherDebtorsPence ?? 0);
+          // Only pull non-CT ledger creditors into Creditors within one year;
+          // never auto-fill from P&L CT charge alone.
+          const ledgerNonCtCreditors = draft.note2
+            ? Math.max(
+                0,
+                draft.note2.creditorsWithinTotalPence -
+                  (draft.note2.creditorsWithin.corporation_tax ?? 0),
+              )
+            : 0;
+          setBsCurrent((prev) =>
+            yearHasAnyFigures(prev)
+              ? prev
+              : {
+                  ...prev,
+                  fixedAssets: p(draft.balanceSheet.fixedAssetsPence),
+                  totalCurrentAssets: p(currentAssetsPence),
+                  creditorsWithinOneYear: p(ledgerNonCtCreditors),
+                  creditorsAfterOneYear: p(
+                    draft.balanceSheet.creditorsAfterOneYearPence,
+                  ),
+                  shareCapital: p(draft.balanceSheet.shareCapitalPence),
+                  retainedEarnings: p(
+                    draft.balanceSheet.profitAndLossReservePence,
+                  ),
+                },
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [clientId, periodStart, periodEnd, plCurrent, bsCurrent]);
 
   const [additions, setAdditions] = useState("0");
   const [deductions, setDeductions] = useState("0");

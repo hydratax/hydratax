@@ -2,6 +2,61 @@
 
 export type LoanAccountKind = "director" | "bank" | "hp" | "other";
 
+/** Structured accounts heads for multi-line double-entry splits. */
+export type DoubleEntryHead =
+  | "cash_at_bank"
+  | "turnover"
+  | "cost_of_sales"
+  | "directors_remuneration"
+  | "salaries"
+  | "rent_rates"
+  | "admin_office"
+  | "admin_expenses"
+  | "travel"
+  | "fuel"
+  | "accountancy"
+  | "legal_professional"
+  | "consultancy"
+  | "advertising"
+  | "insurance"
+  | "bank_charges"
+  | "finance"
+  | "fixed_assets"
+  | "other_debtors"
+  | "other_creditors"
+  | "dividends"
+  | "share_capital";
+
+export const DOUBLE_ENTRY_HEAD_LABELS: Record<DoubleEntryHead, string> = {
+  cash_at_bank: "Cash at bank",
+  turnover: "Turnover / Sales",
+  cost_of_sales: "Cost of sales",
+  salaries: "Salaries & wages",
+  directors_remuneration: "Directors' remuneration",
+  rent_rates: "Rent & rates",
+  admin_office: "Office & telephone",
+  admin_expenses: "Administrative expenses",
+  travel: "Travel & subsistence",
+  fuel: "Fuel & motor",
+  accountancy: "Accountancy fees",
+  legal_professional: "Legal & professional",
+  consultancy: "Consultancy fees",
+  advertising: "Advertising & marketing",
+  insurance: "Insurance",
+  bank_charges: "Bank charges",
+  finance: "Loan interest & finance costs",
+  fixed_assets: "Fixed assets",
+  other_debtors: "Other debtors",
+  other_creditors: "Other creditors",
+  dividends: "Dividends",
+  share_capital: "Share capital",
+};
+
+export type DoubleEntryAllocation = {
+  head: DoubleEntryHead;
+  amountPence: number;
+};
+
 /** Digitus Note 2 debtor buckets. */
 export type DebtorBucket =
   | "trade"
@@ -38,6 +93,10 @@ export type DebtorAccount = {
   bankCategory?: string | null;
   /** Manual closing override — when set, skips BF + invoices − receipts. */
   closingOverridePence: number | null;
+  /** Accounting period end this debtor belongs to (optional; scopes to period). */
+  periodEnd?: string | null;
+  /** Structured multi-head double-entry split allocated to accounts heads. */
+  doubleEntryAllocations?: DoubleEntryAllocation[];
   notes?: string;
   createdAt: string;
 };
@@ -56,6 +115,10 @@ export type CreditorAccount = {
   paymentsPence: number | null;
   bankCategory?: string | null;
   closingOverridePence: number | null;
+  /** Accounting period end this creditor belongs to (optional; scopes to period). */
+  periodEnd?: string | null;
+  /** Structured multi-head double-entry split allocated to accounts heads. */
+  doubleEntryAllocations?: DoubleEntryAllocation[];
   notes?: string;
   createdAt: string;
 };
@@ -66,6 +129,17 @@ export type LoanAccount = {
   kind: LoanAccountKind;
   /** Opening / brought-forward balance (liability, pence). */
   broughtForwardPence: number;
+  /** Optional annual interest % (e.g. 5 for 5%). */
+  interestRatePercent?: number | null;
+  /**
+   * When true, interest takes effect from next year's brought-forward accounts
+   * rather than being charged in the year the loan is created.
+   */
+  interestStartsNextYear?: boolean;
+  /** Manual repayments made towards this loan in the period (pence, deducted from closing). */
+  paymentsMadePence?: number;
+  /** Structured multi-head double-entry split allocated to accounts heads. */
+  doubleEntryAllocations?: DoubleEntryAllocation[];
   /** Optional link: bank category id used for capital repayments. */
   repaymentCategory?: string | null;
   /** Optional link: bank category for new advances. */
@@ -74,7 +148,11 @@ export type LoanAccount = {
   createdAt: string;
 };
 
-export type DepreciationMethod = "reducing_balance" | "straight_line";
+export type DepreciationMethod =
+  | "reducing_balance"
+  | "straight_line"
+  | "double_declining"
+  | "none";
 
 export type TangibleAsset = {
   id: string;
@@ -179,7 +257,13 @@ export type BankLedger = {
   /** Snapshot of closing balances from last year (for bring-forward). */
   priorClosing?: {
     periodEnd: string;
-    loans: Array<{ id: string; name: string; kind: LoanAccountKind; closingPence: number }>;
+    loans: Array<{
+      id: string;
+      name: string;
+      kind: LoanAccountKind;
+      closingPence: number;
+      interestRatePercent?: number | null;
+    }>;
     assets: Array<{
       id: string;
       name: string;
@@ -248,7 +332,7 @@ export const CREDITOR_BUCKET_LABELS: Record<CreditorBucket, string> = {
   paye: "PAYE",
   bank_overdraft: "Bank Overdraft",
   other: "Other Creditors",
-  after_one_year: "Bank Loan (after one year)",
+  after_one_year: "Loans & creditors (after one year)",
 };
 
 export function debtorClosingPence(
@@ -434,14 +518,39 @@ export function buildDebtorCreditorNoteTotals(
   let creditorsAfterOneYearPence = 0;
 
   for (const d of ledger.debtors) {
+    if (d.periodEnd && d.periodEnd !== periodEnd) continue;
     debtors[d.bucket] += debtorClosingPence(d, lines, periodStart, periodEnd);
   }
   for (const c of ledger.creditors) {
+    if (c.periodEnd && c.periodEnd !== periodEnd) continue;
     const closing = creditorClosingPence(c, lines, periodStart, periodEnd);
     if (c.bucket === "after_one_year") {
       creditorsAfterOneYearPence += closing;
     } else {
       creditorsWithin[c.bucket] += closing;
+    }
+  }
+
+  // Loans (including director's loan, bank loans, HP) & property mortgages
+  // fall under Creditors: amounts falling due after more than one year.
+  for (const loan of ledger.loans) {
+    const closing = loanClosingPence(loan, lines, periodStart, periodEnd);
+    if (closing > 0) {
+      creditorsAfterOneYearPence += closing;
+    }
+  }
+  for (const prop of ledger.properties) {
+    for (const m of prop.mortgages) {
+      const capital = categoryOutflowPence(
+        lines,
+        m.capitalCategory,
+        periodStart,
+        periodEnd,
+      );
+      const closing = m.broughtForwardPence - capital;
+      if (closing > 0) {
+        creditorsAfterOneYearPence += closing;
+      }
     }
   }
 
@@ -485,6 +594,10 @@ export function depreciationChargePence(
   if (asset.method === "straight_line") {
     const costBase = Math.max(0, asset.costPence - residual);
     fullYear = Math.round(costBase * rate);
+  } else if (asset.method === "double_declining") {
+    fullYear = Math.round(base * Math.min(1, rate * 2));
+  } else if (asset.method === "none") {
+    fullYear = 0;
   } else {
     fullYear = Math.round(base * rate);
   }
@@ -567,25 +680,41 @@ export function categoryInflowPence(
   return n > 0 ? n : 0;
 }
 
+/** Annual interest accrued on a loan for the current period (0 if interest starts next year). */
+export function loanInterestForPeriodPence(loan: LoanAccount): number {
+  if (loan.interestStartsNextYear) return 0;
+  const rate = loan.interestRatePercent ?? 0;
+  if (!Number.isFinite(rate) || rate <= 0) return 0;
+  if (!Number.isFinite(loan.broughtForwardPence) || loan.broughtForwardPence <= 0) {
+    return 0;
+  }
+  return Math.round((loan.broughtForwardPence * rate) / 100);
+}
+
 export function loanClosingPence(
   loan: LoanAccount,
   lines: Array<{ category: string; amountPence: number; dated: string }>,
   periodStart: string,
   periodEnd: string,
 ): number {
-  const repaid = categoryOutflowPence(
+  const bankRepaid = categoryOutflowPence(
     lines,
     loan.repaymentCategory,
     periodStart,
     periodEnd,
   );
+  const manualRepaid = Math.max(0, loan.paymentsMadePence ?? 0);
   const advanced = categoryInflowPence(
     lines,
     loan.advanceCategory,
     periodStart,
     periodEnd,
   );
-  return loan.broughtForwardPence + advanced - repaid;
+  const interest = loanInterestForPeriodPence(loan);
+  return Math.max(
+    0,
+    loan.broughtForwardPence + interest + advanced - bankRepaid - manualRepaid,
+  );
 }
 
 export function mortgageInterestPaidPence(

@@ -19,30 +19,32 @@ function poundsToPence(raw: string): number | null {
 }
 
 const FIELDS: Array<{
-  key: keyof PriorYearComparatives;
+  key: Exclude<keyof PriorYearComparatives, "priorNote1" | "priorNote8">;
   label: string;
   hint?: string;
 }> = [
-  {
-    key: "cashAtBankPence",
-    label: "Cash at bank (brought forward)",
-    hint: "Opening cash / prior-year BS",
-  },
-  {
-    key: "profitAndLossReservePence",
-    label: "Profit and loss reserve (brought forward)",
-    hint: "From last year’s accounts / CT600",
-  },
-  { key: "shareCapitalPence", label: "Share capital" },
-  { key: "fixedAssetsPence", label: "Fixed assets" },
-  { key: "otherDebtorsPence", label: "Other debtors" },
-  { key: "creditorsWithinOneYearPence", label: "Creditors due within one year" },
-  { key: "creditorsAfterOneYearPence", label: "Creditors due after one year" },
+  // Profit and Loss
   { key: "turnoverPence", label: "Turnover" },
   { key: "costOfSalesPence", label: "Cost of sales" },
   { key: "adminExpensesPence", label: "Administrative expenses" },
   { key: "taxationPence", label: "Taxation" },
   { key: "dividendsPence", label: "Dividends" },
+  // Balance Sheet (Companies Act / FRS 105 order)
+  { key: "fixedAssetsPence", label: "Fixed assets" },
+  { key: "otherDebtorsPence", label: "Other debtors" },
+  {
+    key: "cashAtBankPence",
+    label: "Cash at bank (brought forward)",
+    hint: "Opening cash / prior-year BS",
+  },
+  { key: "creditorsWithinOneYearPence", label: "Creditors due within one year" },
+  { key: "creditorsAfterOneYearPence", label: "Creditors due after one year" },
+  { key: "shareCapitalPence", label: "Share capital" },
+  {
+    key: "profitAndLossReservePence",
+    label: "Profit and loss reserve (brought forward)",
+    hint: "From last year’s accounts / CT600",
+  },
 ];
 
 export function AccountsComparativesForm({
@@ -65,38 +67,43 @@ export function AccountsComparativesForm({
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <form
-      className="panel space-y-4 p-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setError(null);
-        setMessage(null);
-        start(async () => {
-          try {
-            await saveAccountsComparatives({
-              clientId,
-              ...values,
-            });
-            setMessage("Prior-year figures saved.");
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not save");
-          }
-        });
-      }}
-    >
-      <div>
-        <h2 className="display text-2xl text-ink">
-          Prior year ({priorYearLabel})
-        </h2>
-        <p className="mt-1 text-sm text-ink-soft">
+    <details className="panel group overflow-hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 marker:content-none [&::-webkit-details-marker]:hidden">
+        <div>
+          <h2 className="display text-xl text-ink">
+            Prior year ({priorYearLabel})
+          </h2>
+          {sourceNote ? (
+            <p className="mt-0.5 text-xs text-ok">{sourceNote}</p>
+          ) : null}
+        </div>
+        <span className="shrink-0 text-ink-soft transition group-open:rotate-180">
+          ▾
+        </span>
+      </summary>
+      <form
+        className="space-y-4 border-t border-line p-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(null);
+          setMessage(null);
+          start(async () => {
+            try {
+              await saveAccountsComparatives({
+                clientId,
+                ...values,
+              });
+              setMessage("Prior-year figures saved.");
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Could not save");
+            }
+          });
+        }}
+      >
+        <p className="text-sm text-ink-soft">
           Cash and the profit and loss reserve are used as brought-forward
-          figures on this year’s balance sheet. Accubee prefers last year’s
-          CT600 / filed accounts when already prepared.
+          figures on this year’s balance sheet.
         </p>
-        {sourceNote ? (
-          <p className="mt-1 text-sm text-ok">{sourceNote}</p>
-        ) : null}
-      </div>
 
       <div className="overflow-x-auto rounded-xl border border-line">
         <table className="w-full min-w-[28rem] border-collapse text-sm">
@@ -122,7 +129,7 @@ export function AccountsComparativesForm({
                     id={`py-${f.key}`}
                     className="input figures ml-auto w-36 text-right"
                     inputMode="decimal"
-                    value={penceToPounds(values[f.key])}
+                    value={penceToPounds(values[f.key] ?? null)}
                     onChange={(e) =>
                       setValues((prev) => ({
                         ...prev,
@@ -144,5 +151,6 @@ export function AccountsComparativesForm({
         {pending ? "Saving…" : "Save prior-year figures"}
       </button>
     </form>
+    </details>
   );
 }

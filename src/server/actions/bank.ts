@@ -19,6 +19,9 @@ import { summariseForYearEndAccounts } from "@/server/accounts/year-end-from-ban
 import { enrichAccountsDraftFromLedger } from "@/server/accounts/enrich-accounts-from-ledger";
 import { emptyBankLedger } from "@/lib/bank-ledger";
 import { parseComparatives, companiesHouseAccountsPeriod } from "@/lib/accounting-periods";
+import { loadPriorYearComparatives } from "@/server/accounts/load-prior-year-comparatives";
+import { matchMerchant } from "@/server/bank/merchants";
+import { matchOccupationHint } from "@/lib/occupation-hints";
 import { buildCategoryLabelMap } from "@/lib/bank-categories";
 import { parseBankTaggedDescription } from "@/lib/bank/bank-tx-meta";
 import { deskListCustomBankCategories } from "@/server/db/desk-store";
@@ -282,6 +285,89 @@ export async function previewBankStatementLines(formData: FormData): Promise<{
 }
 
 /** Persist already-converted lines (from the converter preview) onto the client. */
+function autoAllocateAccountsHeadsOnSave(
+  lines: CategorisedLine[],
+  opts: {
+    loans?: Array<{ name: string; repaymentCategory?: string | null }>;
+    occupation?: string | null;
+  },
+): CategorisedLine[] {
+  const loanMatchers = (opts.loans ?? [])
+    .map((loan) => ({
+      tokens: String(loan.name ?? "")
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(
+          (w) =>
+            w.length >= 3 &&
+            !["ltd", "limited", "bank", "loan", "plc"].includes(w),
+        ),
+      category: loan.repaymentCategory || "loan_repayment",
+    }))
+    .filter((m) => m.tokens.length > 0);
+
+  return lines.map((line) => {
+    const curCat = String(line.category ?? "");
+    const shouldClassify =
+      curCat === "" ||
+      curCat === "uncategorised" ||
+      curCat === "expense_queries" ||
+      curCat === "tax";
+
+    if (!shouldClassify) return line;
+
+    const desc = String(line.description ?? "");
+    const descLower = desc.toLowerCase();
+    let target: string | null = null;
+    let confidence: CategorisedLine["confidence"] = line.confidence ?? "low";
+
+    // 1) Match against client's active Loan accounts (lender name)
+    if (loanMatchers.length > 0) {
+      const hit = loanMatchers.find((m) =>
+        m.tokens.some((tok) => descLower.includes(tok)),
+      );
+      if (hit) {
+        target = hit.category;
+        confidence = "high";
+      }
+    }
+
+    // 2) Trade / occupation hint + UK merchant / HMRC / payroll / expense classifier
+    if (!target) {
+      const byTrade = matchOccupationHint(desc, opts.occupation);
+      if (byTrade) {
+        target = byTrade.category;
+        confidence = byTrade.confidence;
+      } else {
+        const merchant = matchMerchant(desc);
+        if (merchant) {
+          target = merchant.category;
+          confidence = merchant.confidence;
+        }
+      }
+    }
+
+    // 3) Refine generic HMRC tax lines into VAT / PAYE / CT settlements
+    const candidate = target ?? curCat;
+    if (candidate === "tax") {
+      if (/\bvat\b/i.test(desc)) target = "vat_payment";
+      else if (/\bpaye|nic|cumbernauld|shipley\b/i.test(desc))
+        target = "paye_payment";
+      else if (/\bcorp|ct|cotax\b/i.test(desc)) target = "ct_payment";
+    }
+
+    if (!target) {
+      target = line.amountPence > 0 ? "turnover" : "expense_queries";
+    }
+
+    return {
+      ...line,
+      category: target,
+      confidence,
+    };
+  });
+}
+
 export async function importBankConvertedLines(input: {
   clientId: string;
   lines: ConvertedBankLine[];
@@ -305,7 +391,7 @@ export async function importBankConvertedLines(input: {
     if (session.role === "readonly") {
       return { ok: false, error: "You do not have permission to import bank data." };
     }
-    await getClient(input.clientId);
+    const client = await getClient(input.clientId);
     const {
       encodeBankTaggedDescription,
       normalizeBankName,
@@ -325,6 +411,14 @@ export async function importBankConvertedLines(input: {
       session.practiceId,
       input.occupation,
     );
+    lines = autoAllocateAccountsHeadsOnSave(lines, {
+      loans: client.deskProfile?.bankLedger?.loans,
+      occupation:
+        input.occupation ??
+        ("industry" in client && typeof client.industry === "string"
+          ? client.industry
+          : null),
+    });
     lines = dedupeImportLines(lines);
     const { runProvisionalHeadsOnLines } = await import(
       "@/server/bank/run-provisional-heads"
@@ -679,7 +773,7 @@ export async function importBankCsv(formData: FormData): Promise<BankImportResul
     }
 
     const clientId = String(formData.get("clientId") ?? "");
-    await getClient(clientId);
+    const client = await getClient(clientId);
 
     const file = formData.get("file");
     if (!(file instanceof File)) {
@@ -734,6 +828,13 @@ export async function importBankCsv(formData: FormData): Promise<BankImportResul
     "@/server/bank/merchant-identifiers"
   );
   lines = await applyIdentifierRules(lines, session.practiceId);
+  lines = autoAllocateAccountsHeadsOnSave(lines, {
+    loans: client.deskProfile?.bankLedger?.loans,
+    occupation:
+      "industry" in client && typeof client.industry === "string"
+        ? client.industry
+        : null,
+  });
   lines = dedupeImportLines(lines);
   const { runProvisionalHeadsOnLines } = await import(
     "@/server/bank/run-provisional-heads"
@@ -1490,10 +1591,32 @@ export async function getYearEndAccountsDraftFromBank(
     accountsPeriodEnd: ch?.accountsPeriodEnd,
     lastAccountsMadeUpTo: ch?.lastAccountsMadeUpTo,
   });
-  const comps = parseComparatives(
+  const savedComps = parseComparatives(
     "accountsComparatives" in client ? client.accountsComparatives : null,
   );
+  const priorLoaded = await loadPriorYearComparatives({
+    clientId,
+    companyNumber: ch?.companyNumber ?? null,
+    periodEnd,
+    savedComparatives: savedComps,
+  }).catch(() => ({ comparatives: savedComps }));
+  const comps = priorLoaded.comparatives;
   const firstYear = poa.firstYear;
+  const inPeriodTxs = txs
+    .filter((t) => t.dated >= periodStart && t.dated <= periodEnd)
+    .sort((a, b) => a.dated.localeCompare(b.dated));
+  const hasBankInPeriod = inPeriodTxs.length > 0;
+  // If no prior-year closing cash is saved yet, infer opening cash from earliest statement balance if present
+  const earliestWithBal = inPeriodTxs.find(
+    (t) => "balancePence" in t && typeof t.balancePence === "number",
+  );
+  const inferredOpeningCash =
+    earliestWithBal &&
+    "balancePence" in earliestWithBal &&
+    typeof earliestWithBal.balancePence === "number"
+      ? earliestWithBal.balancePence - earliestWithBal.amountPence
+      : undefined;
+
   const rawLedger = client.deskProfile?.bankLedger;
   const ledger = rawLedger
     ? {
@@ -1511,17 +1634,28 @@ export async function getYearEndAccountsDraftFromBank(
       }
     : emptyBankLedger();
 
+  const openingCashPence = firstYear
+    ? 0
+    : (comps.cashAtBankPence ?? inferredOpeningCash ?? (hasBankInPeriod ? 0 : undefined));
+  const retainedBroughtForwardPence = firstYear
+    ? 0
+    : (comps.profitAndLossReservePence ?? (hasBankInPeriod ? 0 : undefined));
+  const fixedAssetsPence =
+    comps.fixedAssetsPence ?? (hasBankInPeriod ? 0 : undefined);
+  const shareCapitalPence =
+    comps.shareCapitalPence ?? (hasBankInPeriod ? 0 : undefined);
+
   const draft = summariseForYearEndAccounts(lines, {
     periodStart,
     periodEnd,
     customCategoryLabels,
-    openingCashPence: firstYear
-      ? 0
-      : (comps.cashAtBankPence ?? undefined),
-    retainedBroughtForwardPence: firstYear
-      ? 0
-      : (comps.profitAndLossReservePence ?? undefined),
-    shareCapitalPence: comps.shareCapitalPence ?? undefined,
+    openingCashPence,
+    retainedBroughtForwardPence,
+    fixedAssetsPence,
+    creditorsAfterOneYearPence: firstYear
+      ? undefined
+      : (comps.creditorsAfterOneYearPence ?? undefined),
+    shareCapitalPence,
   });
 
   return enrichAccountsDraftFromLedger(
@@ -1532,7 +1666,7 @@ export async function getYearEndAccountsDraftFromBank(
       amountPence: l.amountPence,
       dated: l.dated,
     })),
-    { shareCapitalPence: comps.shareCapitalPence ?? undefined },
+    { shareCapitalPence },
   );
 }
 

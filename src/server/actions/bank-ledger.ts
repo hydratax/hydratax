@@ -5,6 +5,7 @@ import { z } from "zod";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
 import type { DeskProfile } from "@/lib/desk-profile";
 import {
+  DOUBLE_ENTRY_HEAD_LABELS,
   emptyBankLedger,
   assetClosingNbvPence,
   categoryOutflowPence,
@@ -16,11 +17,14 @@ import {
   type BankLedger,
   type CreditorAccount,
   type DebtorAccount,
+  type DoubleEntryAllocation,
+  type DoubleEntryHead,
   type LivePlSummary,
   type LoanAccount,
   type PropertyAsset,
   type TangibleAsset,
 } from "@/lib/bank-ledger";
+import { appendAuditEvent } from "@/server/audit/log";
 import { requireSession } from "@/server/auth/session";
 import { getClient } from "@/server/actions/clients";
 import { listBankTransactions } from "@/server/actions/bank";
@@ -132,12 +136,74 @@ export async function setBankLedgerPeriod(input: z.infer<typeof periodSchema>) {
   });
 }
 
+/** Reset manual ledger entries (assets, debtors, creditors, loans, properties) for a clean bank-driven balance sheet. */
+export async function clearBankLedgerEntries(clientId: string) {
+  const session = await requireSession();
+  if (session.role === "readonly") throw new Error("Forbidden");
+  const client = await getClient(clientId);
+  const ledger = readLedger(client);
+  return saveLedger(clientId, {
+    ...emptyBankLedger(),
+    periodStart: ledger.periodStart,
+    periodEnd: ledger.periodEnd,
+  });
+}
+
+const doubleEntryAllocationSchema = z.object({
+  head: z.enum([
+    "cash_at_bank",
+    "turnover",
+    "cost_of_sales",
+    "directors_remuneration",
+    "salaries",
+    "rent_rates",
+    "admin_office",
+    "admin_expenses",
+    "travel",
+    "fuel",
+    "accountancy",
+    "legal_professional",
+    "consultancy",
+    "advertising",
+    "insurance",
+    "bank_charges",
+    "finance",
+    "fixed_assets",
+    "other_debtors",
+    "other_creditors",
+    "dividends",
+    "share_capital",
+  ]),
+  amountPence: z.number().int().positive(),
+});
+
+function formatAllocationsSummary(
+  allocations: DoubleEntryAllocation[] | undefined,
+  side: "Dr" | "Cr",
+): string {
+  if (!allocations || allocations.length === 0) return "";
+  return allocations
+    .map((a) => {
+      const label = DOUBLE_ENTRY_HEAD_LABELS[a.head as DoubleEntryHead] ?? a.head;
+      const gbp = new Intl.NumberFormat("en-GB", {
+        style: "currency",
+        currency: "GBP",
+      }).format(a.amountPence / 100);
+      return `${side} ${label} ${gbp}`;
+    })
+    .join(" · ");
+}
+
 const loanSchema = z.object({
   clientId: z.string().min(1),
   id: z.string().optional(),
   name: z.string().trim().min(1).max(120),
   kind: z.enum(["director", "bank", "hp", "other"]),
   broughtForwardPence: z.number().int(),
+  interestRatePercent: z.number().min(0).max(100).nullable().optional(),
+  interestStartsNextYear: z.boolean().optional(),
+  paymentsMadePence: z.number().int().nonnegative().optional(),
+  doubleEntryAllocations: z.array(doubleEntryAllocationSchema).optional(),
   repaymentCategory: z.string().nullable().optional(),
   advanceCategory: z.string().nullable().optional(),
   notes: z.string().max(500).optional(),
@@ -146,27 +212,61 @@ const loanSchema = z.object({
 });
 
 export async function upsertBankLoan(input: z.infer<typeof loanSchema>) {
+  const session = await requireSession();
   const data = loanSchema.parse(input);
   const client = await getClient(data.clientId);
   const ledger = readLedger(client);
+  const existing = data.id ? ledger.loans.find((l) => l.id === data.id) : undefined;
   const now = new Date().toISOString();
+  const allocs =
+    data.doubleEntryAllocations !== undefined
+      ? data.doubleEntryAllocations
+      : existing?.doubleEntryAllocations;
+  const allocSummary = formatAllocationsSummary(allocs, "Dr");
+  const secondNote =
+    allocSummary || data.secondEntry?.trim() || "";
   const row: LoanAccount = {
     id: data.id ?? crypto.randomUUID(),
     name: data.name,
     kind: data.kind,
     broughtForwardPence: data.broughtForwardPence,
-    repaymentCategory: data.repaymentCategory ?? null,
-    advanceCategory: data.advanceCategory ?? null,
-    notes: [data.notes, data.secondEntry?.trim() ? `2nd entry: ${data.secondEntry.trim()}` : ""]
-      .filter(Boolean)
-      .join(" · ") || undefined,
-    createdAt:
-      ledger.loans.find((l) => l.id === data.id)?.createdAt ?? now,
+    interestRatePercent:
+      data.interestRatePercent !== undefined
+        ? data.interestRatePercent
+        : (existing?.interestRatePercent ?? null),
+    interestStartsNextYear:
+      data.interestStartsNextYear !== undefined
+        ? data.interestStartsNextYear
+        : (existing?.interestStartsNextYear ?? true),
+    paymentsMadePence:
+      data.paymentsMadePence !== undefined
+        ? data.paymentsMadePence
+        : (existing?.paymentsMadePence ?? 0),
+    doubleEntryAllocations: allocs,
+    repaymentCategory: data.repaymentCategory ?? existing?.repaymentCategory ?? null,
+    advanceCategory: data.advanceCategory ?? existing?.advanceCategory ?? null,
+    notes:
+      [data.notes, secondNote ? `2nd entry: ${secondNote}` : ""]
+        .filter(Boolean)
+        .join(" · ") || undefined,
+    createdAt: existing?.createdAt ?? now,
   };
   const loans = data.id
     ? ledger.loans.map((l) => (l.id === data.id ? row : l))
     : [...ledger.loans, row];
-  return saveLedger(data.clientId, { ...ledger, loans });
+  const saved = await saveLedger(data.clientId, { ...ledger, loans });
+  await appendAuditEvent({
+    practiceId: session.practiceId,
+    clientId: data.clientId,
+    actorId: session.userId,
+    action: data.id ? "ledger.loan_update" : "ledger.loan_create",
+    entityType: "accounts_pack",
+    entityId: row.id,
+    detail: {
+      summary: `${row.name}${row.interestRatePercent ? ` (${row.interestRatePercent}% p.a.)` : ""}${allocSummary ? ` — ${allocSummary}` : ""}`,
+    },
+  });
+  return saved;
 }
 
 export async function deleteBankLoan(clientId: string, loanId: string) {
@@ -186,7 +286,7 @@ const assetSchema = z.object({
   acquiredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   costPence: z.number().int().nonnegative(),
   broughtForwardNbvPence: z.number().int().nonnegative(),
-  method: z.enum(["reducing_balance", "straight_line"]),
+  method: z.enum(["reducing_balance", "straight_line", "double_declining", "none"]),
   ratePercent: z.number().min(0).max(100),
   residualPence: z.number().int().nonnegative().optional(),
   notes: z.string().max(500).optional(),
@@ -326,15 +426,24 @@ const debtorSchema = z.object({
   receiptsPence: z.number().int().nonnegative().nullable().optional(),
   bankCategory: z.string().nullable().optional(),
   closingOverridePence: z.number().int().nonnegative().nullable().optional(),
+  doubleEntryAllocations: z.array(doubleEntryAllocationSchema).optional(),
   notes: z.string().max(500).optional(),
   secondEntry: z.string().max(300).optional(),
 });
 
 export async function upsertBankDebtor(input: z.infer<typeof debtorSchema>) {
+  const session = await requireSession();
   const data = debtorSchema.parse(input);
   const client = await getClient(data.clientId);
   const ledger = readLedger(client);
+  const existing = data.id ? ledger.debtors.find((d) => d.id === data.id) : undefined;
   const now = new Date().toISOString();
+  const allocs =
+    data.doubleEntryAllocations !== undefined
+      ? data.doubleEntryAllocations
+      : existing?.doubleEntryAllocations;
+  const allocSummary = formatAllocationsSummary(allocs, "Cr");
+  const secondNote = allocSummary || data.secondEntry?.trim() || "";
   const row: DebtorAccount = {
     id: data.id ?? crypto.randomUUID(),
     name: data.name,
@@ -344,16 +453,28 @@ export async function upsertBankDebtor(input: z.infer<typeof debtorSchema>) {
     receiptsPence: data.receiptsPence ?? null,
     bankCategory: data.bankCategory ?? null,
     closingOverridePence: data.closingOverridePence ?? null,
-    notes: [data.notes, data.secondEntry?.trim() ? `2nd entry: ${data.secondEntry.trim()}` : ""]
-      .filter(Boolean)
-      .join(" · ") || undefined,
-    createdAt:
-      ledger.debtors.find((d) => d.id === data.id)?.createdAt ?? now,
+    periodEnd: ledger.periodEnd ?? null,
+    doubleEntryAllocations: allocs,
+    notes:
+      [data.notes, secondNote ? `2nd entry: ${secondNote}` : ""]
+        .filter(Boolean)
+        .join(" · ") || undefined,
+    createdAt: existing?.createdAt ?? now,
   };
   const debtors = data.id
     ? ledger.debtors.map((d) => (d.id === data.id ? row : d))
     : [...ledger.debtors, row];
-  return saveLedger(data.clientId, { ...ledger, debtors });
+  const saved = await saveLedger(data.clientId, { ...ledger, debtors });
+  await appendAuditEvent({
+    practiceId: session.practiceId,
+    clientId: data.clientId,
+    actorId: session.userId,
+    action: data.id ? "ledger.debtor_update" : "ledger.debtor_create",
+    entityType: "accounts_pack",
+    entityId: row.id,
+    detail: { summary: `${row.name}${allocSummary ? ` — ${allocSummary}` : ""}` },
+  });
+  return saved;
 }
 
 export async function deleteBankDebtor(clientId: string, debtorId: string) {
@@ -385,6 +506,7 @@ const creditorSchema = z.object({
   paymentsPence: z.number().int().nonnegative().nullable().optional(),
   bankCategory: z.string().nullable().optional(),
   closingOverridePence: z.number().int().nonnegative().nullable().optional(),
+  doubleEntryAllocations: z.array(doubleEntryAllocationSchema).optional(),
   notes: z.string().max(500).optional(),
   secondEntry: z.string().max(300).optional(),
 });
@@ -392,10 +514,18 @@ const creditorSchema = z.object({
 export async function upsertBankCreditor(
   input: z.infer<typeof creditorSchema>,
 ) {
+  const session = await requireSession();
   const data = creditorSchema.parse(input);
   const client = await getClient(data.clientId);
   const ledger = readLedger(client);
+  const existing = data.id ? ledger.creditors.find((c) => c.id === data.id) : undefined;
   const now = new Date().toISOString();
+  const allocs =
+    data.doubleEntryAllocations !== undefined
+      ? data.doubleEntryAllocations
+      : existing?.doubleEntryAllocations;
+  const allocSummary = formatAllocationsSummary(allocs, "Dr");
+  const secondNote = allocSummary || data.secondEntry?.trim() || "";
   const row: CreditorAccount = {
     id: data.id ?? crypto.randomUUID(),
     name: data.name,
@@ -405,16 +535,28 @@ export async function upsertBankCreditor(
     paymentsPence: data.paymentsPence ?? null,
     bankCategory: data.bankCategory ?? null,
     closingOverridePence: data.closingOverridePence ?? null,
-    notes: [data.notes, data.secondEntry?.trim() ? `2nd entry: ${data.secondEntry.trim()}` : ""]
-      .filter(Boolean)
-      .join(" · ") || undefined,
-    createdAt:
-      ledger.creditors.find((c) => c.id === data.id)?.createdAt ?? now,
+    periodEnd: ledger.periodEnd ?? null,
+    doubleEntryAllocations: allocs,
+    notes:
+      [data.notes, secondNote ? `2nd entry: ${secondNote}` : ""]
+        .filter(Boolean)
+        .join(" · ") || undefined,
+    createdAt: existing?.createdAt ?? now,
   };
   const creditors = data.id
     ? ledger.creditors.map((c) => (c.id === data.id ? row : c))
     : [...ledger.creditors, row];
-  return saveLedger(data.clientId, { ...ledger, creditors });
+  const saved = await saveLedger(data.clientId, { ...ledger, creditors });
+  await appendAuditEvent({
+    practiceId: session.practiceId,
+    clientId: data.clientId,
+    actorId: session.userId,
+    action: data.id ? "ledger.creditor_update" : "ledger.creditor_create",
+    entityType: "accounts_pack",
+    entityId: row.id,
+    detail: { summary: `${row.name}${allocSummary ? ` — ${allocSummary}` : ""}` },
+  });
+  return saved;
 }
 
 export async function deleteBankCreditor(
@@ -496,6 +638,10 @@ export async function bringForwardBankLedger(clientId: string) {
       name: l.name,
       kind: l.kind,
       broughtForwardPence: l.closingPence,
+      interestRatePercent: l.interestRatePercent ?? null,
+      // Interest now takes effect in this brought-forward year!
+      interestStartsNextYear: false,
+      paymentsMadePence: 0,
       createdAt: now,
     })),
     assets: prior.assets.map((a) => ({
@@ -575,6 +721,7 @@ export async function snapshotBankLedgerClosing(clientId: string) {
       name: l.name,
       kind: l.kind,
       closingPence: loanClosingPence(l, lines, periodStart, periodEnd),
+      interestRatePercent: l.interestRatePercent ?? null,
     })),
     assets: ledger.assets.map((a) => ({
       id: a.id,

@@ -1,17 +1,38 @@
 import {
   buildDebtorCreditorNoteTotals,
   buildNote1Schedule,
+  loanInterestForPeriodPence,
   type BankLedger,
+  type DoubleEntryAllocation,
 } from "@/lib/bank-ledger";
 import type {
   TrialBalanceLine,
   YearEndAccountsDraft,
 } from "@/server/accounts/year-end-from-bank";
+import { computeTaxChargePence } from "@/server/hmrc/ct600/tax-charge";
 
 type BankLine = { category: string; amountPence: number; dated: string };
 
+const NOTE8_HEADS = new Set([
+  "directors_remuneration",
+  "salaries",
+  "rent_rates",
+  "admin_office",
+  "admin_expenses",
+  "travel",
+  "fuel",
+  "accountancy",
+  "legal_professional",
+  "consultancy",
+  "advertising",
+  "insurance",
+  "bank_charges",
+  "finance",
+] as const);
+
 /**
- * Fold bank-ledger assets, debtors, creditors and loans into the Digitus-style
+ * Fold bank-ledger assets, debtors, creditors, loans (including multi-head
+ * double-entry allocations and active loan interest) into the Digitus-style
  * year-end draft (Notes 1–2 figures, BS totals, trial balance).
  */
 export function enrichAccountsDraftFromLedger(
@@ -25,60 +46,153 @@ export function enrichAccountsDraftFromLedger(
     draft.periodStart,
     draft.periodEnd,
   );
+
+  const note8 = { ...draft.note8 };
+  let turnoverDelta = 0;
+  let costOfSalesDelta = 0;
+  let adminDelta = 0;
+  let cashDelta = 0;
+  let fixedAssetsDelta = 0;
+  let otherDebtorsDelta = 0;
+  let otherCreditorsDelta = 0;
+  let dividendsDelta = 0;
+  let shareCapitalDelta = 0;
+
+  // Apply multi-head double-entry allocations.
+  // sign = +1 for Debit allocations (counter-entry to Cr Loan / Cr Creditor)
+  // sign = -1 for Credit allocations (counter-entry to Dr Debtor)
+  const applyAllocations = (
+    allocations: DoubleEntryAllocation[] | undefined,
+    side: "debit" | "credit",
+  ) => {
+    if (!allocations || allocations.length === 0) return;
+    const isDebit = side === "debit";
+    for (const a of allocations) {
+      const amt = Math.max(0, Math.round(a.amountPence));
+      if (amt === 0) continue;
+      if (a.head === "cash_at_bank") {
+        cashDelta += isDebit ? amt : -amt;
+      } else if (a.head === "turnover") {
+        turnoverDelta += isDebit ? -amt : amt;
+      } else if (a.head === "cost_of_sales") {
+        costOfSalesDelta += isDebit ? amt : -amt;
+      } else if (a.head === "fixed_assets") {
+        fixedAssetsDelta += isDebit ? amt : -amt;
+      } else if (a.head === "other_debtors") {
+        otherDebtorsDelta += isDebit ? amt : -amt;
+      } else if (a.head === "other_creditors") {
+        otherCreditorsDelta += isDebit ? -amt : amt;
+      } else if (a.head === "dividends") {
+        dividendsDelta += isDebit ? amt : -amt;
+      } else if (a.head === "share_capital") {
+        shareCapitalDelta += isDebit ? -amt : amt;
+      } else if (NOTE8_HEADS.has(a.head as never)) {
+        const k = a.head as keyof typeof note8;
+        note8[k] = Math.max(0, (note8[k] ?? 0) + (isDebit ? amt : -amt));
+        adminDelta += isDebit ? amt : -amt;
+      }
+    }
+  };
+
+  for (const loan of ledger.loans) {
+    applyAllocations(loan.doubleEntryAllocations, "debit");
+    const loanInterest = loanInterestForPeriodPence(loan);
+    if (loanInterest > 0) {
+      note8.finance += loanInterest;
+      adminDelta += loanInterest;
+    }
+    const manualRepaid = Math.max(0, loan.paymentsMadePence ?? 0);
+    if (manualRepaid > 0) {
+      cashDelta -= manualRepaid;
+    }
+  }
+  for (const c of ledger.creditors) {
+    if (c.periodEnd && c.periodEnd !== draft.periodEnd) continue;
+    applyAllocations(c.doubleEntryAllocations, "debit");
+  }
+  for (const d of ledger.debtors) {
+    if (d.periodEnd && d.periodEnd !== draft.periodEnd) continue;
+    applyAllocations(d.doubleEntryAllocations, "credit");
+  }
+
+  // Fold ledger depreciation into Note 8 if bank didn't already capture it.
+  const extraDep = Math.max(0, note1.total.depChargePence - note8.depreciation);
+  if (extraDep > 0) {
+    note8.depreciation += extraDep;
+  }
+
+  const turnoverPence = draft.turnoverPence + turnoverDelta;
+  const costOfSalesPence = draft.costOfSalesPence + costOfSalesDelta;
+  const grossProfitPence = turnoverPence - costOfSalesPence;
+  const adminExpensesPence = draft.adminExpensesPence + extraDep + adminDelta;
+  const profitBeforeTaxPence = grossProfitPence - adminExpensesPence;
+  const taxationPence = computeTaxChargePence(profitBeforeTaxPence);
+  const profitAfterTaxPence = profitBeforeTaxPence - taxationPence;
+  const dividendsPence = draft.dividendsPence + dividendsDelta;
+
   const note2 = buildDebtorCreditorNoteTotals(
     ledger,
     bankLines,
     draft.periodStart,
     draft.periodEnd,
-    { corporationTaxPence: draft.taxationPence },
+    { corporationTaxPence: taxationPence },
   );
 
   const fixedFromLedger = note1.total.nbvCarriedForwardPence;
-  const fixedAssetsPence =
+  const baseFixedAssets =
     fixedFromLedger > 0
       ? fixedFromLedger
       : draft.balanceSheet.fixedAssetsPence;
+  const fixedAssetsPence =
+    baseFixedAssets === null
+      ? fixedAssetsDelta !== 0
+        ? fixedAssetsDelta
+        : null
+      : baseFixedAssets + fixedAssetsDelta;
 
   // Prefer ledger debtors; fall back to bank-query debtors already on draft.
-  const otherDebtorsPence =
+  const baseDebtors =
     note2.debtorsTotalPence > 0
       ? note2.debtorsTotalPence
       : draft.balanceSheet.otherDebtorsPence;
+  const otherDebtorsPence = baseDebtors + otherDebtorsDelta;
 
-  const creditorsWithinOneYearPence =
+  const unpaidCt = Math.max(
+    0,
+    taxationPence - (draft.settlements?.ctPaidPence ?? 0),
+  );
+  const baseCreditorsWithin =
     note2.creditorsWithinTotalPence > 0
       ? note2.creditorsWithinTotalPence
-      : draft.balanceSheet.creditorsWithinOneYearPence;
+      : unpaidCt;
+  const creditorsWithinOneYearPence = Math.max(
+    0,
+    baseCreditorsWithin + otherCreditorsDelta,
+  );
 
-  const loansAndMortgagesAfter =
-    (draft.balanceSheet.creditorsAfterOneYearPence ?? 0) +
-    note2.creditorsAfterOneYearPence;
   const creditorsAfterOneYearPence =
-    loansAndMortgagesAfter > 0
-      ? loansAndMortgagesAfter
+    note2.creditorsAfterOneYearPence > 0
+      ? note2.creditorsAfterOneYearPence
       : draft.balanceSheet.creditorsAfterOneYearPence;
 
-  // Fold ledger depreciation into Note 8 if bank didn't already capture it.
-  const note8 = { ...draft.note8 };
-  const extraDep = Math.max(0, note1.total.depChargePence - note8.depreciation);
-  if (extraDep > 0) {
-    note8.depreciation += extraDep;
-  }
-  const adminExpensesPence = draft.adminExpensesPence + extraDep;
-  const profitBeforeTaxPence = draft.grossProfitPence - adminExpensesPence;
-  const profitAfterTaxPence = profitBeforeTaxPence - draft.taxationPence;
   const retainedCarriedForwardPence =
     draft.retainedBroughtForwardPence === null
       ? draft.retainedCarriedForwardPence
       : draft.retainedBroughtForwardPence +
         profitAfterTaxPence -
-        draft.dividendsPence;
+        dividendsPence;
 
-  const cash = draft.balanceSheet.cashAtBankPence;
+  const cashAtBankPence =
+    draft.balanceSheet.cashAtBankPence === null
+      ? cashDelta !== 0
+        ? cashDelta
+        : null
+      : draft.balanceSheet.cashAtBankPence + cashDelta;
+
   const netCurrentAssetsPence =
-    cash === null
+    cashAtBankPence === null
       ? draft.balanceSheet.netCurrentAssetsPence
-      : otherDebtorsPence + cash - creditorsWithinOneYearPence;
+      : otherDebtorsPence + cashAtBankPence - creditorsWithinOneYearPence;
 
   const totalNetAssetsPence =
     fixedAssetsPence === null || netCurrentAssetsPence === null
@@ -87,14 +201,25 @@ export function enrichAccountsDraftFromLedger(
         netCurrentAssetsPence -
         (creditorsAfterOneYearPence ?? 0);
 
-  const shareCapitalPence =
+  const baseShareCapital =
     opts?.shareCapitalPence ?? draft.balanceSheet.shareCapitalPence;
+  const shareCapitalPence =
+    baseShareCapital === null
+      ? shareCapitalDelta !== 0
+        ? shareCapitalDelta
+        : null
+      : baseShareCapital + shareCapitalDelta;
 
   const enriched: YearEndAccountsDraft = {
     ...draft,
+    turnoverPence,
+    costOfSalesPence,
+    grossProfitPence,
     adminExpensesPence,
     profitBeforeTaxPence,
+    taxationPence,
     profitAfterTaxPence,
+    dividendsPence,
     retainedCarriedForwardPence,
     note8,
     note1,
@@ -103,6 +228,7 @@ export function enrichAccountsDraftFromLedger(
       ...draft.balanceSheet,
       fixedAssetsPence,
       otherDebtorsPence,
+      cashAtBankPence,
       creditorsWithinOneYearPence,
       creditorsAfterOneYearPence,
       shareCapitalPence,

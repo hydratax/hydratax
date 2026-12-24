@@ -39,6 +39,8 @@ type SoleTrader = {
   type: string;
   utr: string | null;
   nino: string | null;
+  contactPhone?: string | null;
+  address?: string | null;
   filing?: PracticeDirector["filing"];
   workStage?: ClientWorkStage;
   customStatus?: string | null;
@@ -109,6 +111,7 @@ export function SaDirectorsList({
 
   const filteredDirectors = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const qCompact = q.replace(/[\s-]+/g, "");
     return directors.filter((d) => {
       const stage = stageOf(d);
       if (
@@ -121,23 +124,30 @@ export function SaDirectorsList({
         return false;
       }
       if (!q) return true;
-      const nino = d.taxpayer?.nino ?? "";
-      const utr = d.taxpayer?.utr ?? "";
+      const haystack = [
+        d.fullName,
+        d.taxpayer?.nino,
+        d.taxpayer?.utr,
+        d.taxpayer?.phone,
+        d.taxpayer?.address,
+        d.taxpayer?.email,
+        d.taxpayer?.tradingAs,
+        ...d.companies.flatMap((c) => [c.companyName, c.companyNumber]),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       return (
-        d.fullName.toLowerCase().includes(q) ||
-        nino.toLowerCase().includes(q) ||
-        utr.toLowerCase().includes(q) ||
-        d.companies.some(
-          (c) =>
-            c.companyName.toLowerCase().includes(q) ||
-            c.companyNumber.toLowerCase().includes(q),
-        )
+        haystack.includes(q) ||
+        (qCompact.length > 0 &&
+          haystack.replace(/[\s-]+/g, "").includes(qCompact))
       );
     });
   }, [directors, query, activeMapsTo, filterPrefs.prefs]);
 
   const filteredSole = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const qCompact = q.replace(/[\s-]+/g, "");
     return soleTraders.filter((c) => {
       const stage = stageOf(c);
       if (
@@ -150,10 +160,20 @@ export function SaDirectorsList({
         return false;
       }
       if (!q) return true;
+      const haystack = [
+        c.name,
+        c.utr,
+        c.nino,
+        c.contactPhone,
+        c.address,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       return (
-        c.name.toLowerCase().includes(q) ||
-        (c.utr ?? "").includes(q) ||
-        (c.nino ?? "").toLowerCase().includes(q)
+        haystack.includes(q) ||
+        (qCompact.length > 0 &&
+          haystack.replace(/[\s-]+/g, "").includes(qCompact))
       );
     });
   }, [soleTraders, query, activeMapsTo, filterPrefs.prefs]);

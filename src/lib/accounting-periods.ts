@@ -433,6 +433,15 @@ export function formatGbDate(iso: IsoDate | null | undefined): string {
   });
 }
 
+export type PriorNote1Class = {
+  costCfPence: number;
+  depCfPence: number;
+};
+
+export type PriorNote1Breakdown = Partial<
+  Record<"fixtures" | "motor" | "plant" | "freehold", PriorNote1Class>
+>;
+
 export type PriorYearComparatives = {
   turnoverPence: number | null;
   costOfSalesPence: number | null;
@@ -446,6 +455,24 @@ export type PriorYearComparatives = {
   creditorsAfterOneYearPence: number | null;
   shareCapitalPence: number | null;
   profitAndLossReservePence: number | null;
+  // Note 2 — Debtors prior-year breakdown (rolled forward into current year)
+  priorTradeDebtorsPence?: number | null;
+  priorTaxDebtorsPence?: number | null;
+  priorOtherDebtorsDetailPence?: number | null;
+  // Note 3 — Creditors within one year prior-year breakdown (rolled forward)
+  priorTradeCreditorsPence?: number | null;
+  priorCtCreditorPence?: number | null;
+  priorVatCreditorPence?: number | null;
+  priorPayeCreditorPence?: number | null;
+  priorOtherCreditorsPence?: number | null;
+  // Note 4 — Creditors after one year prior-year breakdown (rolled forward)
+  priorBankLoansPence?: number | null;
+  priorDirectorsLoanPence?: number | null;
+  priorOtherLongTermCreditorsPence?: number | null;
+  // Note 1 — Tangible fixed assets closing Cost & Accumulated Dep (becomes current-year b/f)
+  priorNote1?: PriorNote1Breakdown | null;
+  // Note 8 — Prior-year Administrative expenses line-by-line breakdown (pence)
+  priorNote8?: Record<string, number> | null;
 };
 
 export const EMPTY_COMPARATIVES: PriorYearComparatives = {
@@ -461,6 +488,19 @@ export const EMPTY_COMPARATIVES: PriorYearComparatives = {
   creditorsAfterOneYearPence: null,
   shareCapitalPence: null,
   profitAndLossReservePence: null,
+  priorTradeDebtorsPence: null,
+  priorTaxDebtorsPence: null,
+  priorOtherDebtorsDetailPence: null,
+  priorTradeCreditorsPence: null,
+  priorCtCreditorPence: null,
+  priorVatCreditorPence: null,
+  priorPayeCreditorPence: null,
+  priorOtherCreditorsPence: null,
+  priorBankLoansPence: null,
+  priorDirectorsLoanPence: null,
+  priorOtherLongTermCreditorsPence: null,
+  priorNote1: null,
+  priorNote8: null,
 };
 
 export function priorGrossProfit(c: PriorYearComparatives): number | null {
@@ -502,6 +542,25 @@ export function parseComparatives(raw: unknown): PriorYearComparatives {
     creditorsAfterOneYearPence: n("creditorsAfterOneYearPence"),
     shareCapitalPence: n("shareCapitalPence"),
     profitAndLossReservePence: n("profitAndLossReservePence"),
+    priorTradeDebtorsPence: n("priorTradeDebtorsPence"),
+    priorTaxDebtorsPence: n("priorTaxDebtorsPence"),
+    priorOtherDebtorsDetailPence: n("priorOtherDebtorsDetailPence"),
+    priorTradeCreditorsPence: n("priorTradeCreditorsPence"),
+    priorCtCreditorPence: n("priorCtCreditorPence"),
+    priorVatCreditorPence: n("priorVatCreditorPence"),
+    priorPayeCreditorPence: n("priorPayeCreditorPence"),
+    priorOtherCreditorsPence: n("priorOtherCreditorsPence"),
+    priorBankLoansPence: n("priorBankLoansPence"),
+    priorDirectorsLoanPence: n("priorDirectorsLoanPence"),
+    priorOtherLongTermCreditorsPence: n("priorOtherLongTermCreditorsPence"),
+    priorNote1:
+      o.priorNote1 && typeof o.priorNote1 === "object"
+        ? (o.priorNote1 as PriorNote1Breakdown)
+        : null,
+    priorNote8:
+      o.priorNote8 && typeof o.priorNote8 === "object"
+        ? (o.priorNote8 as Record<string, number>)
+        : null,
   };
 }
 

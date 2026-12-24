@@ -5,8 +5,9 @@ import {
 } from "@/lib/client-work-stage";
 import { getClient } from "@/server/actions/clients";
 import { listClientEmailLogs } from "@/server/actions/client-communications";
+import { listAuditEvents } from "@/server/audit/log";
 
-/** Closed worklogs dropdown for a desk page (SA / CT / VAT / PAYE / overview). */
+/** Closed change & activity logs dropdown for any client section page. */
 export async function ClientDeskWorklogs({
   clientId,
   desk,
@@ -14,9 +15,10 @@ export async function ClientDeskWorklogs({
   clientId: string;
   desk: ClientWorkDesk | "all";
 }) {
-  const [client, emailLogs] = await Promise.all([
+  const [client, emailLogs, auditEvents] = await Promise.all([
     getClient(clientId).catch(() => null),
     listClientEmailLogs(clientId).catch(() => []),
+    listAuditEvents({ clientId, limit: 150 }).catch(() => []),
   ]);
   if (!client) return null;
 
@@ -29,6 +31,16 @@ export async function ClientDeskWorklogs({
         desk={desk}
         stage={stage}
         workLog={workLog}
+        auditEvents={auditEvents.map((ev) => ({
+          id: String(ev.id),
+          action: String(ev.action),
+          entityType: String(ev.entityType),
+          createdAt:
+            ev.createdAt instanceof Date
+              ? ev.createdAt.toISOString()
+              : String(ev.createdAt),
+          detail: ev.detail,
+        }))}
         emails={emailLogs.map((l) => ({
           id: l.id,
           subject: l.subject,

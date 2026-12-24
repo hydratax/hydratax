@@ -151,8 +151,9 @@ export async function listAuditEvents(opts: {
 
   if (isSupabaseConfigured()) {
     try {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
+      const supabase = process.env.SUPABASE_SERVICE_ROLE_KEY
+        ? (await import("@/lib/supabase")).getSupabaseAdmin()
+        : await (await import("@/lib/supabase/server")).createClient();
       let query = supabase
         .from("audit_events")
         .select("*")

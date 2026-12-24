@@ -8,6 +8,7 @@ import {
   useState,
   type InputHTMLAttributes,
 } from "react";
+import { createPortal } from "react-dom";
 
 const MONTHS = [
   "Jan",
@@ -131,7 +132,11 @@ export function UkDateField({
   });
   const [panel, setPanel] = useState<"days" | "months" | "years">("days");
   const rootRef = useRef<HTMLDivElement>(null);
-  const [dropUp, setDropUp] = useState(false);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [popoverStyle, setPopoverStyle] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
 
   useEffect(() => {
     if (controlled !== undefined) {
@@ -140,17 +145,34 @@ export function UkDateField({
   }, [controlled]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setPopoverStyle(null);
+      return;
+    }
     function place() {
       const el = rootRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
+      const popWidth = 280;
+      const popHeight = 330;
       const spaceBelow = window.innerHeight - rect.bottom;
-      setDropUp(spaceBelow < 320 && rect.top > spaceBelow);
+      const shouldDropUp = spaceBelow < popHeight && rect.top > spaceBelow;
+      const top = shouldDropUp
+        ? Math.max(8, rect.top - popHeight - 6)
+        : Math.min(window.innerHeight - popHeight - 8, rect.bottom + 6);
+      const left = Math.max(
+        8,
+        Math.min(window.innerWidth - popWidth - 8, rect.left),
+      );
+      setPopoverStyle({ top, left });
     }
     place();
     function onDoc(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        !rootRef.current?.contains(target) &&
+        !popoverRef.current?.contains(target)
+      ) {
         setOpen(false);
         setPanel("days");
       }
@@ -164,10 +186,12 @@ export function UkDateField({
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
     };
   }, [open]);
 
@@ -277,14 +301,20 @@ export function UkDateField({
         </button>
       </div>
 
-      {open ? (
-        <div
-          role="dialog"
-          aria-label="Choose date"
-          className={`absolute z-[80] w-[17.5rem] rounded-xl border border-line bg-white p-3 shadow-lg shadow-ink/10 ${
-            dropUp ? "bottom-[calc(100%+0.35rem)]" : "top-full mt-1.5"
-          }`}
-        >
+      {open && popoverStyle && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              role="dialog"
+              aria-label="Choose date"
+              style={{
+                position: "fixed",
+                top: popoverStyle.top,
+                left: popoverStyle.left,
+                zIndex: 9999,
+              }}
+              className="w-[17.5rem] rounded-xl border border-line bg-white p-3 shadow-xl shadow-ink/15"
+            >
           <div className="mb-2 flex items-center justify-between gap-1">
             <button
               type="button"
@@ -441,8 +471,10 @@ export function UkDateField({
               Today
             </button>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

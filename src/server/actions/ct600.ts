@@ -458,6 +458,96 @@ export async function createCt600Amendment(input: {
   };
 }
 
+/**
+ * Connect a CT600 draft / amended return (AR) card to prepared accounts
+ * from Accounts Production for the chosen period.
+ */
+export async function connectCt600ToAccountsProduction(input: {
+  clientId: string;
+  returnId?: string | null;
+  ctPeriodStart: string;
+  ctPeriodEnd: string;
+  accountsPeriodStart: string;
+  accountsPeriodEnd: string;
+}): Promise<{ ok: true; returnId: string } | { ok: false; error: string }> {
+  const session = await requireSession();
+  if (session.role === "readonly") {
+    return { ok: false, error: "Read-only access." };
+  }
+  await getClient(input.clientId);
+
+  const { getYearEndAccountsDraftFromBank } = await import(
+    "@/server/actions/bank"
+  );
+  const draft = await getYearEndAccountsDraftFromBank(
+    input.clientId,
+    input.accountsPeriodStart,
+    input.accountsPeriodEnd,
+  );
+
+  const existing = input.returnId
+    ? await loadDraft(input.returnId, input.clientId)
+    : null;
+  const id = existing?.id ? String(existing.id) : crypto.randomUUID();
+  const periodStart = existing?.periodStart
+    ? String(existing.periodStart)
+    : input.ctPeriodStart;
+  const periodEnd = existing?.periodEnd
+    ? String(existing.periodEnd)
+    : input.ctPeriodEnd;
+  const prevFigures =
+    existing?.figures && typeof existing.figures === "object"
+      ? (existing.figures as Record<string, unknown>)
+      : {};
+  const prevQ =
+    existing?.questionnaire && typeof existing.questionnaire === "object"
+      ? (existing.questionnaire as Record<string, unknown>)
+      : {};
+
+  const taxableProfitPence = Math.max(0, draft.profitBeforeTaxPence);
+  const nextFigures = {
+    ...prevFigures,
+    turnoverPence: draft.turnoverPence,
+    costOfSalesPence: draft.costOfSalesPence,
+    adminExpensesPence: draft.adminExpensesPence,
+    otherChargesPence: draft.adminExpensesPence,
+    profitBeforeTaxPence: draft.profitBeforeTaxPence,
+    taxChargePence: draft.taxationPence,
+    taxationPence: draft.taxationPence,
+    dividendsPence: draft.dividendsPence,
+    fixedAssetsPence: draft.balanceSheet.fixedAssetsPence ?? 0,
+    debtorsPence: draft.balanceSheet.otherDebtorsPence ?? 0,
+    cashAtBankPence: draft.balanceSheet.cashAtBankPence ?? 0,
+    creditorsWithinOneYearPence: draft.balanceSheet.creditorsWithinOneYearPence ?? 0,
+    creditorsAfterOneYearPence: draft.balanceSheet.creditorsAfterOneYearPence ?? 0,
+    shareCapitalPence: draft.balanceSheet.shareCapitalPence ?? 0,
+    profitAndLossReservePence: draft.balanceSheet.profitAndLossReservePence ?? 0,
+    tradingProfitPence: taxableProfitPence,
+  };
+
+  await persistDraft({
+    id,
+    clientId: input.clientId,
+    periodStart,
+    periodEnd,
+    status: "draft",
+    figures: nextFigures,
+    questionnaire: {
+      ...prevQ,
+      connectedAccountsPeriod: {
+        start: input.accountsPeriodStart,
+        end: input.accountsPeriodEnd,
+        connectedAt: new Date().toISOString(),
+      },
+    } as Ct600QuestionnaireAnswers,
+    taxableProfitPence,
+  });
+
+  revalidatePath(`/clients/${input.clientId}/corporation-tax`);
+  revalidatePath(`/clients/${input.clientId}/year-end`);
+  return { ok: true, returnId: id };
+}
+
 export async function submitCt600(
   returnId: string,
   clientId: string,

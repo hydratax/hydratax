@@ -22,6 +22,11 @@ export type InvoiceClientListItem = {
   slug: string;
   name: string;
   type: string;
+  utr?: string | null;
+  nino?: string | null;
+  companyNumber?: string | null;
+  contactPhone?: string | null;
+  address?: string | null;
   invoices: InvoiceClientSummary;
 };
 
@@ -35,9 +40,22 @@ const FILTER_DEFAULTS = [
 function matchesSearch(client: InvoiceClientListItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
+  const qCompact = q.replace(/[\s-]+/g, "");
+  const haystack = [
+    client.name,
+    client.slug,
+    client.utr,
+    client.nino,
+    client.companyNumber,
+    client.contactPhone,
+    client.address,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
   return (
-    client.name.toLowerCase().includes(q) ||
-    client.slug.toLowerCase().includes(q)
+    haystack.includes(q) ||
+    (qCompact.length > 0 && haystack.replace(/[\s-]+/g, "").includes(qCompact))
   );
 }
 
@@ -87,7 +105,7 @@ export function InvoiceClientsList({
         id="invoice-clients-search"
         type="search"
         className="input max-w-md"
-        placeholder="Search client…"
+        placeholder="Search name, NI, UTR, postcode, phone…"
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
       />

@@ -1,4 +1,5 @@
 import { AmlForm } from "@/components/forms/aml-form";
+import { ClientDeskWorklogs } from "@/components/client-desk-worklogs";
 import { loadClientPage } from "@/server/clients/resolve-client-page";
 
 export default async function AmlPage({
@@ -20,6 +21,7 @@ export default async function AmlPage({
         </p>
       </div>
       <AmlForm clientId={clientId} initial={aml} />
+      <ClientDeskWorklogs clientId={clientId} desk="aml" />
     </div>
   );
 }

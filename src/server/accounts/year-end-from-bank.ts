@@ -20,6 +20,7 @@ import {
   type PriorYearComparatives,
 } from "@/lib/accounting-periods";
 import type { CategorisedLine } from "@/server/bank/categorise";
+import { computeTaxChargePence } from "@/server/hmrc/ct600/tax-charge";
 
 /** null = not provided — show blank on statements. */
 export type StatementAmount = number | null;
@@ -29,6 +30,22 @@ export type TrialBalanceLine = {
   name: string;
   debitPence: number;
   creditPence: number;
+};
+
+export type PeriodSettlements = {
+  vatPaidPence: number;
+  vatRefundPence: number;
+  payePaidPence: number;
+  ctPaidPence: number;
+  loanRepaidPence: number;
+  loanAdvancedPence: number;
+  tradeCreditorsPaidPence: number;
+  otherCreditorsPaidPence: number;
+  tradeDebtorsReceivedPence: number;
+  otherDebtorsReceivedPence: number;
+  drawingsNetOutflowPence: number;
+  transfersNetOutflowPence: number;
+  tradeDebtorsFromQueriesPence: number;
 };
 
 export type YearEndAccountsDraft = {
@@ -65,6 +82,8 @@ export type YearEndAccountsDraft = {
   note1?: Note1Schedule | null;
   /** Digitus Notes2 debtors & creditors breakdown. */
   note2?: DebtorCreditorNoteTotals | null;
+  /** In-period bank settlements allocated to debtors/creditors (e.g. VAT paid). */
+  settlements?: PeriodSettlements;
   /** Digitus-style trial balance lines. */
   trialBalance?: TrialBalanceLine[];
   lineCount: number;
@@ -112,15 +131,80 @@ export function summariseForYearEndAccounts(
   const customExpensesPence: Record<string, number> = {};
   let uncategorisedCount = 0;
   let tradeDebtorsFromQueriesPence = 0;
+  const settlements: PeriodSettlements = {
+    vatPaidPence: 0,
+    vatRefundPence: 0,
+    payePaidPence: 0,
+    ctPaidPence: 0,
+    loanRepaidPence: 0,
+    loanAdvancedPence: 0,
+    tradeCreditorsPaidPence: 0,
+    otherCreditorsPaidPence: 0,
+    tradeDebtorsReceivedPence: 0,
+    otherDebtorsReceivedPence: 0,
+    drawingsNetOutflowPence: 0,
+    transfersNetOutflowPence: 0,
+    tradeDebtorsFromQueriesPence: 0,
+  };
 
   let cashMovement = 0;
 
   for (const line of inPeriod) {
     cashMovement += line.amountPence;
 
-    if (line.category === "transfer") continue;
+    if (line.category === "transfer") {
+      // Paired transfers net to £0; unpaired transfers keep BS in double-entry balance
+      settlements.transfersNetOutflowPence += -line.amountPence;
+      continue;
+    }
 
-    if (line.category === "drawings") continue;
+    if (line.category === "drawings") {
+      // Double-entry: drawings / director withdrawals post to Director's Loan / Debtors
+      settlements.drawingsNetOutflowPence += -line.amountPence;
+      continue;
+    }
+
+    // Balance-sheet settlements (allocated payments/receipts towards debtors/creditors/loans)
+    if (line.category === "vat_payment") {
+      if (line.amountPence < 0) settlements.vatPaidPence += -line.amountPence;
+      else settlements.vatRefundPence += line.amountPence;
+      continue;
+    }
+    if (line.category === "paye_payment") {
+      if (line.amountPence < 0) settlements.payePaidPence += -line.amountPence;
+      continue;
+    }
+    if (line.category === "ct_payment") {
+      if (line.amountPence < 0) settlements.ctPaidPence += -line.amountPence;
+      continue;
+    }
+    if (line.category === "loan_repayment") {
+      if (line.amountPence < 0) settlements.loanRepaidPence += -line.amountPence;
+      else settlements.loanAdvancedPence += line.amountPence;
+      continue;
+    }
+    if (line.category === "trade_creditors") {
+      if (line.amountPence < 0) {
+        settlements.tradeCreditorsPaidPence += -line.amountPence;
+      }
+      continue;
+    }
+    if (line.category === "other_creditors") {
+      if (line.amountPence < 0) {
+        settlements.otherCreditorsPaidPence += -line.amountPence;
+      }
+      continue;
+    }
+    if (line.category === "other_debtors") {
+      if (line.amountPence > 0) {
+        settlements.otherDebtorsReceivedPence += line.amountPence;
+      }
+      continue;
+    }
+    if (line.category === "trade_debtors" && line.amountPence > 0) {
+      settlements.tradeDebtorsReceivedPence += line.amountPence;
+      continue;
+    }
 
     if (line.amountPence > 0) {
       if (
@@ -138,7 +222,8 @@ export function summariseForYearEndAccounts(
     const abs = Math.abs(line.amountPence);
 
     if (line.category === "tax") {
-      taxationPence += abs;
+      // Bank payment to HMRC for tax settles the CT creditor; P&L CT charge is accrued below via HMRC rates.
+      settlements.ctPaidPence += abs;
       continue;
     }
 
@@ -187,6 +272,7 @@ export function summariseForYearEndAccounts(
     NOTE8_KEYS.reduce((s, k) => s + note8[k], 0) + customTotal;
   const grossProfitPence = turnoverPence - costOfSalesPence;
   const profitBeforeTaxPence = grossProfitPence - adminExpensesPence;
+  taxationPence = computeTaxChargePence(profitBeforeTaxPence);
   const profitAfterTaxPence = profitBeforeTaxPence - taxationPence;
 
   const retainedBroughtForwardPence = optAmount(
@@ -202,12 +288,28 @@ export function summariseForYearEndAccounts(
   const closingCashPence =
     openingCashPence === null ? null : openingCashPence + cashMovementPence;
 
+  settlements.tradeDebtorsFromQueriesPence = tradeDebtorsFromQueriesPence;
   const shareCapitalPence = optAmount(opts.shareCapitalPence);
   const fixedAssetsPence = optAmount(opts.fixedAssetsPence);
+  // Drawings + unpaired transfers net outflow = debtor; net inflow = creditor
+  const netDandTOutflow =
+    settlements.drawingsNetOutflowPence + settlements.transfersNetOutflowPence;
+  const drawingsDebtorPence = Math.max(0, netDandTOutflow);
+  const drawingsCreditorPence = Math.max(0, -netDandTOutflow);
+  // Unpaid Corporation Tax sits inside Creditors within one year; any overpayment sits in Debtors
+  const netCtLiability = taxationPence - settlements.ctPaidPence;
+  const unpaidCtCreditorPence = Math.max(0, netCtLiability);
+  const overpaidCtDebtorPence = Math.max(0, -netCtLiability);
   const otherDebtorsPence =
-    (opts.otherDebtorsPence ?? 0) + tradeDebtorsFromQueriesPence;
-  const creditorsWithinOneYearPence = taxationPence;
-  const creditorsAfterOneYearPence = optAmount(opts.creditorsAfterOneYearPence);
+    (opts.otherDebtorsPence ?? 0) +
+    tradeDebtorsFromQueriesPence +
+    drawingsDebtorPence +
+    overpaidCtDebtorPence;
+  const creditorsWithinOneYearPence = unpaidCtCreditorPence;
+  const creditorsAfterOneYearPence =
+    opts.creditorsAfterOneYearPence !== undefined || drawingsCreditorPence > 0
+      ? (opts.creditorsAfterOneYearPence ?? 0) + drawingsCreditorPence
+      : null;
 
   const netCurrentAssetsPence =
     closingCashPence === null
@@ -244,6 +346,7 @@ export function summariseForYearEndAccounts(
     note8,
     note8Labels: NOTE8_LABELS,
     customExpensesPence,
+    settlements,
     balanceSheet: {
       fixedAssetsPence,
       otherDebtorsPence,
@@ -302,6 +405,11 @@ export function priorFiguresForStatements(
       : (v.fixedAssetsPence ?? 0) +
         (netCurrent ?? 0) -
         (v.creditorsAfterOneYearPence ?? 0);
+  const retainedCarriedForwardPence = v.profitAndLossReservePence;
+  const retainedBroughtForwardPence =
+    retainedCarriedForwardPence != null && pat != null
+      ? retainedCarriedForwardPence - pat + (v.dividendsPence ?? 0)
+      : null;
   return {
     turnoverPence: v.turnoverPence,
     costOfSalesPence: v.costOfSalesPence,
@@ -311,8 +419,8 @@ export function priorFiguresForStatements(
     taxationPence: v.taxationPence,
     profitAfterTaxPence: pat,
     dividendsPence: v.dividendsPence,
-    retainedBroughtForwardPence: null,
-    retainedCarriedForwardPence: v.profitAndLossReservePence,
+    retainedBroughtForwardPence,
+    retainedCarriedForwardPence,
     balanceSheet: {
       fixedAssetsPence: v.fixedAssetsPence,
       otherDebtorsPence: v.otherDebtorsPence ?? 0,
