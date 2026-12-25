@@ -11,7 +11,7 @@ const config: CapacitorConfig = {
   appName: "HydraTax",
   webDir: "public",
   server: {
-    url: process.env.CAPACITOR_SERVER_URL || "https://hydratax.uk",
+    url: process.env.CAPACITOR_SERVER_URL || "https://hydratax.uk/app",
     cleartext: false,
     allowNavigation: [
       "hydratax.uk",
@@ -39,6 +39,8 @@ const config: CapacitorConfig = {
     contentInset: "automatic",
     preferredContentMode: "mobile",
     scheme: "HydraTax",
+    appendUserAgent: "HydraTaxApp/1.0",
+    scrollEnabled: true,
   },
   android: {
     allowMixedContent: false,
