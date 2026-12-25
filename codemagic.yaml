@@ -1,7 +1,5 @@
-# Cloud iOS build for HydraTax Capacitor shell.
-# Requires Codemagic app linked to this repo + Apple credentials in Codemagic UI.
-#
-# Docs: https://docs.codemagic.io/yaml-quick-start/building-a-capacitor-app/
+# Cloud iOS build for HydraTax Capacitor 8 shell (Swift Package Manager).
+# Uses Codemagic Code Signing Identities (User settings -> Code signing identities).
 
 workflows:
   ios-testflight:
@@ -9,12 +7,15 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     integrations:
-      app_store_connect: HydraTax # rename to match Codemagic integration name
+      app_store_connect: HydraTax
     environment:
       groups:
         - app_store
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: uk.hydratax.app
       vars:
-        XCODE_WORKSPACE: "ios/App/App.xcodeproj"
+        XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "uk.hydratax.app"
       node: 22.14.0
@@ -26,18 +27,19 @@ workflows:
       - name: Sync Capacitor iOS
         script: |
           npx cap sync ios
-      - name: Set up code signing (auto-create profile if missing)
+      - name: Increment iOS build number
         script: |
-          keychain initialize
-          app-store-connect fetch-signing-files "$BUNDLE_ID" \
-            --type IOS_APP_STORE \
-            --create
-          keychain add-certificates
-          xcode-project use-profiles --project "$XCODE_WORKSPACE"
+          cd ios/App
+          LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          agvtool new-version -all $((LATEST_BUILD_NUMBER + 1))
+      - name: Set up code signing on Xcode project
+        script: |
+          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles"
+          xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Build IPA
         script: |
           xcode-project build-ipa \
-            --project "$XCODE_WORKSPACE" \
+            --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME"
     artifacts:
       - build/ios/ipa/*.ipa
@@ -46,4 +48,3 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
-        # submit_to_app_store: false until first TestFlight is green
