@@ -33,7 +33,7 @@ workflows:
             --type IOS_APP_STORE \
             --create
           keychain add-certificates
-          xcode-project use-profiles
+          xcode-project use-profiles --project "$XCODE_WORKSPACE"
       - name: Build IPA
         script: |
           xcode-project build-ipa \
