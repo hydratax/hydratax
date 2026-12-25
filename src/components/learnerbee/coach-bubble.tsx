@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ProductTour } from "@/components/tour/product-tour";
+import { highlightWhatsNext } from "@/lib/tour/whats-next";
 import {
   COACH_HOME_ACTIONS,
   COACH_HOME_PROMPT,
@@ -28,6 +31,7 @@ type View =
  * Powered by the HydraTax Feature Memory Map + curated step-by-step playbooks.
  */
 export function LearnerbeeCoachBubble() {
+  const pathname = usePathname();
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>({ mode: "home" });
@@ -172,6 +176,27 @@ export function LearnerbeeCoachBubble() {
                 <p className="text-sm font-medium text-ink">
                   {COACH_HOME_PROMPT}
                 </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    setTimeout(() => highlightWhatsNext(pathname || "/"), 80);
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl border border-amber-300/80 bg-amber-50/90 px-3.5 py-3 text-left transition hover:bg-amber-100/80"
+                >
+                  <div>
+                    <p className="text-sm font-bold text-amber-950">
+                      What&apos;s next?
+                    </p>
+                    <p className="text-xs text-amber-900/80">
+                      Highlight the next step to take on this screen
+                    </p>
+                  </div>
+                  <span className="text-sm font-bold text-amber-900" aria-hidden>
+                    →
+                  </span>
+                </button>
 
                 <button
                   type="button"
@@ -383,13 +408,6 @@ export function LearnerbeeCoachBubble() {
                 >
                   ← {view.mod.shortName}
                 </button>
-                <Link
-                  href="/features"
-                  onClick={() => setOpen(false)}
-                  className="text-xs font-semibold text-sea hover:underline"
-                >
-                  Full Mind Map →
-                </Link>
               </>
             ) : view.mode === "module" ? (
               <>
@@ -400,13 +418,6 @@ export function LearnerbeeCoachBubble() {
                 >
                   ← All modules
                 </button>
-                <Link
-                  href="/features"
-                  onClick={() => setOpen(false)}
-                  className="text-xs font-semibold text-sea hover:underline"
-                >
-                  Full Mind Map →
-                </Link>
               </>
             ) : view.mode === "modules" ? (
               <>
@@ -417,53 +428,43 @@ export function LearnerbeeCoachBubble() {
                 >
                   ← Home
                 </button>
-                <Link
-                  href="/features"
-                  onClick={() => setOpen(false)}
-                  className="text-xs font-semibold text-sea hover:underline"
-                >
-                  Full Mind Map →
-                </Link>
               </>
             ) : (
               <>
                 <p className="px-1 text-xs text-ink-soft">
                   Ask or browse by module.
                 </p>
-                <Link
-                  href="/features"
-                  onClick={() => setOpen(false)}
-                  className="text-xs font-semibold text-sea hover:underline"
-                >
-                  Open Mind Map →
-                </Link>
               </>
             )}
           </footer>
         </div>
       ) : null}
 
-      <button
-        type="button"
-        className="pointer-events-auto flex items-center gap-2 rounded-full bg-sea px-4 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-12px_rgba(15,118,110,0.85)] transition hover:bg-sea-deep"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => {
-          setOpen((v) => !v);
-          if (!open) {
-            setQuery("");
-            setView({ mode: "home" });
-          }
-        }}
-      >
-        <span
-          className="flex size-6 items-center justify-center rounded-full bg-white/15 text-xs"
-          aria-hidden
+      <div className="pointer-events-auto flex items-center gap-2.5">
+        <button
+          type="button"
+          data-tour="help-bubble-btn"
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-sea px-4 text-sm font-bold text-white shadow-[0_12px_28px_-12px_rgba(15,118,110,0.85)] transition hover:bg-sea-deep"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          onClick={() => {
+            setOpen((v) => !v);
+            if (!open) {
+              setQuery("");
+              setView({ mode: "home" });
+            }
+          }}
         >
-          ?
-        </span>
-        {open ? "Close" : "Help"}
-      </button>
+          <span
+            className="flex size-6 items-center justify-center rounded-full bg-white/15 text-xs"
+            aria-hidden
+          >
+            ?
+          </span>
+          {open ? "Close" : "Help"}
+        </button>
+        <ProductTour />
+      </div>
     </div>
   );
 }

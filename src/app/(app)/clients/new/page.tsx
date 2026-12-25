@@ -57,12 +57,17 @@ export default async function NewClientPage({ searchParams }: Props) {
   const session = await requireSession();
   const sp = await searchParams;
   const desk =
-    sp.desk === "vat" || sp.desk === "payroll" ? sp.desk : ("all" as const);
+    sp.desk === "vat" || sp.desk === "payroll" || sp.desk === "sa"
+      ? sp.desk
+      : ("all" as const);
 
   const [clients, entitlements] = await Promise.all([
     listClients(),
     getPracticeEntitlements().catch(() => null),
   ]);
+  const isSingleUser =
+    entitlements?.orgType !== "practice" &&
+    !(entitlements?.modules.includes("practice_desk") ?? false);
   const peers = clients.map((c) => ({ id: c.id, name: c.name }));
   const companies = clients
     .filter((c) => c.type === "limited_company")
@@ -80,35 +85,46 @@ export default async function NewClientPage({ searchParams }: Props) {
     .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
 
   const solo = await practicePlanIsSolo(session.practiceId);
-  // Solo desks and empty practices go straight to the new-client form.
-  const skipChooser = solo || companies.length === 0;
+  // SA, solo desks, and empty practices go straight to the form.
+  const skipChooser = desk === "sa" || solo || companies.length === 0;
   const maxClients = entitlements?.maxClients ?? null;
   const atClientCap =
     maxClients != null && clients.length >= maxClients;
 
+  const entityWord = isSingleUser ? "filer" : "client";
   const title =
-    desk === "vat"
-      ? "Add VAT client"
-      : desk === "payroll"
-        ? "Add PAYE client"
-        : "Add client";
+    desk === "sa"
+      ? isSingleUser
+        ? "Your Self Assessment details"
+        : "Add Self Assessment person"
+      : desk === "vat"
+        ? `Add VAT ${entityWord}`
+        : desk === "payroll"
+          ? `Add PAYE ${entityWord}`
+          : isSingleUser
+            ? "Add filer"
+            : "Add client";
+
+  const subtitle = atClientCap
+    ? `Your current plan is at its ${entityWord} limit.`
+    : desk === "sa"
+      ? isSingleUser
+        ? "Enter your Self Assessment credentials below to begin your return."
+        : "Enter the individual’s Self Assessment details below."
+      : skipChooser
+        ? `Enter the ${entityWord} details below to continue.`
+        : "Pick a company already on your practice, or open the new client form.";
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
         <h1 className="display text-4xl text-ink">{title}</h1>
-        <p className="mt-1 text-ink-soft">
-          {atClientCap
-            ? "Your current plan is at its client limit."
-            : skipChooser
-              ? "Enter the client details below to open their desk."
-              : "Pick a company already on your practice, or open the new client form."}
-        </p>
+        <p className="mt-1 text-ink-soft">{subtitle}</p>
       </div>
       {atClientCap ? (
         <div className="space-y-4">
           <FormErrorBanner
-            error={`Your plan allows ${maxClients} client${maxClients === 1 ? "" : "s"}. Upgrade on Pricing to add more clients.`}
+            error={`Your plan allows ${maxClients} ${entityWord}${maxClients === 1 ? "" : "s"}. Upgrade on Pricing to add more.`}
             title="Plan limit reached"
           >
             <p className="mt-2 text-sm">
@@ -118,7 +134,7 @@ export default async function NewClientPage({ searchParams }: Props) {
               >
                 View pricing plans
               </Link>{" "}
-              to upgrade and add more clients.
+              to upgrade.
             </p>
           </FormErrorBanner>
           <Link href="/pricing" className="btn btn-primary inline-flex">
@@ -131,6 +147,7 @@ export default async function NewClientPage({ searchParams }: Props) {
           desk={desk}
           defaultContactEmail={session.email}
           skipChooser={skipChooser}
+          singleUser={isSingleUser}
         />
       )}
     </div>

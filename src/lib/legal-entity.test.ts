@@ -50,10 +50,12 @@ describe("sub-processor register", () => {
 });
 
 describe("cookie / PECR inventory", () => {
-  it("currently needs no consent banner (only strictly necessary storage)", () => {
+  it("needs a consent banner because Google analytics cookies are listed", () => {
     expect(STORAGE_INVENTORY.length).toBeGreaterThan(0);
-    expect(STORAGE_INVENTORY.every((i) => i.strictlyNecessary)).toBe(true);
-    expect(consentBannerRequired()).toBe(false);
+    const nonEssential = STORAGE_INVENTORY.filter((i) => !i.strictlyNecessary);
+    expect(nonEssential.length).toBeGreaterThan(0);
+    expect(nonEssential.every((i) => i.setBy === "google")).toBe(true);
+    expect(consentBannerRequired()).toBe(true);
   });
 
   it("flags a banner as required as soon as non-essential storage is added", () => {

@@ -19,6 +19,7 @@ import {
 import {
   CategoryPicker,
 } from "@/components/forms/category-picker";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { CustomCategoryRow } from "@/server/actions/custom-categories";
 import {
   formatMissingMonthsSummary,
@@ -206,6 +207,11 @@ export function BankCategorisedView({
   const [bulkCategory, setBulkCategory] = useState("expense_queries");
   const [mapTarget, setMapTarget] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
+  const [confirmDeleteBank, setConfirmDeleteBank] = useState<{
+    label: string;
+    ids: string[];
+  } | null>(null);
+  const [deletingBank, setDeletingBank] = useState(false);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -672,19 +678,9 @@ export function BankCategorisedView({
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            if (
-                              !window.confirm(
-                                `Delete ${bank.label} and its ${bank.txs.length} transaction${bank.txs.length === 1 ? "" : "s"}?`,
-                              )
-                            ) {
-                              return;
-                            }
-                            start(async () => {
-                              const res = await deleteBankTransactions({
-                                clientId,
-                                transactionIds: bank.txs.map((t) => t.id),
-                              });
-                              if (res.ok) router.refresh();
+                            setConfirmDeleteBank({
+                              label: bank.label,
+                              ids: bank.txs.map((t) => t.id),
                             });
                           }}
                         >
@@ -1257,6 +1253,34 @@ export function BankCategorisedView({
           />
         </div>
       ) : null}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteBank)}
+        title="Delete bank transactions"
+        message={
+          confirmDeleteBank
+            ? `Delete ${confirmDeleteBank.label} and its ${confirmDeleteBank.ids.length} transaction${confirmDeleteBank.ids.length === 1 ? "" : "s"}?`
+            : ""
+        }
+        confirmLabel="Delete"
+        destructive
+        busy={deletingBank}
+        onCancel={() => setConfirmDeleteBank(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteBank) return;
+          const ids = confirmDeleteBank.ids;
+          setDeletingBank(true);
+          try {
+            const res = await deleteBankTransactions({
+              clientId,
+              transactionIds: ids,
+            });
+            setConfirmDeleteBank(null);
+            if (res.ok) router.refresh();
+          } finally {
+            setDeletingBank(false);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 const DIFFERENTIATORS = [
   {
     title: "Practice-first, not single-company",
-    body: "Multi-client desk, deadlines, and staff roles — built for firms juggling dozens of entities, not a solo micro-company wizard.",
+    body: "Multi-client desk, deadlines, and staff roles, built for firms juggling dozens of entities rather than a solo micro-company wizard.",
   },
   {
     title: "Four filings, one ledger",
@@ -28,7 +28,7 @@ const FEATURES = [
   },
   {
     title: "Digital books in pence",
-    body: "Income and expenses without floating-point drift — the source of truth for every return.",
+    body: "Income and expenses without floating-point drift, giving you one source of truth for every return.",
   },
   {
     title: "HMRC OAuth per client",
@@ -40,11 +40,11 @@ const FEATURES = [
   },
   {
     title: "Immutable audit log",
-    body: "Every mutation and gateway response is append-only — ready for partner review.",
+    body: "Every mutation and gateway response is append-only and ready for partner review.",
   },
   {
     title: "Companies House filings",
-    body: "Confirmation statements, accounts, incorporation and more — CH fee plus a flat Hydra service charge.",
+    body: "Confirmation statements, accounts, incorporation and more: CH fee plus a flat Hydra service charge.",
   },
 ] as const;
 
@@ -89,7 +89,7 @@ export function FeaturesAndDifference() {
               Features that cut filing friction
             </h2>
             <p className="mt-3 text-ink-soft">
-              Highlights from the practice desk — auto-advances, click any chip
+              Highlights from the practice desk. Auto-advances, or click any chip
               to lock focus.
             </p>
           </div>
@@ -154,7 +154,7 @@ export function FeaturesAndDifference() {
 
       <section
         id="why-hydratax"
-        className="border-t border-line bg-sand/40"
+        className="bg-white"
         onMouseEnter={() => setPausedWhy(true)}
         onMouseLeave={() => setPausedWhy(false)}
       >
@@ -168,7 +168,7 @@ export function FeaturesAndDifference() {
                 What sets Hydra apart
               </h2>
               <p className="mt-3 text-ink-soft">
-                Slide through the reasons practices choose Hydra — or jump to a
+                Slide through the reasons practices choose Hydra, or jump to a
                 head.
               </p>
             </div>
@@ -192,7 +192,7 @@ export function FeaturesAndDifference() {
             className="animate-slide-swap mt-10 rounded-2xl border border-line bg-white p-8 md:p-10"
           >
             <p className="mono text-xs text-sea">
-              0{whyIndex + 1} — Hydra difference
+              0{whyIndex + 1} · Hydra difference
             </p>
             <h3 className="display mt-3 text-3xl text-ink md:text-4xl">
               {why.title}

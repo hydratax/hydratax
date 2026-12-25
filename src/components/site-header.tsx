@@ -4,9 +4,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { FreeTrialBanner } from "@/components/free-trial-banner";
+import {
+  isJan2027PromoActive,
+  NewYearSaBanner,
+} from "@/components/marketing/new-year-sa-banner";
 import { PublicAuthLinks } from "@/components/public-auth-links";
 
 const SERVICES = [
+  { label: "Self Assessment (2025–26)", href: "/self-assessment-tax-return" },
   { label: "MTD VAT", href: "/pricing#vat" },
   { label: "Corporation Tax", href: "/pricing#ct600" },
   { label: "Companies House", href: "/companies-house" },
@@ -14,7 +19,6 @@ const SERVICES = [
   { label: "Confirmation Statement", href: "/companies-house/confirmation-statement" },
   { label: "Annual accounts", href: "/companies-house/accounts-ixbrl" },
   { label: "PAYE / RTI", href: "/pricing#payroll" },
-  { label: "Self Assessment", href: "/pricing#self-assessment" },
 ] as const;
 
 const NAV_LINKS = [
@@ -110,7 +114,11 @@ export function SiteHeader({
   return (
     <>
     <header ref={headerRef} className={shell}>
-      <FreeTrialBanner dark={dark} />
+      {isJan2027PromoActive() ? (
+        <NewYearSaBanner />
+      ) : (
+        <FreeTrialBanner dark={dark} />
+      )}
       <div className={navRow}>
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:px-6 md:py-4">
         <Link href="/" className="inline-flex min-w-0 items-center gap-2.5" onClick={closeMobile}>
@@ -142,6 +150,7 @@ export function SiteHeader({
           <div className="relative" ref={servicesRef}>
             <button
               type="button"
+              data-tour="nav-services"
               className={`${navMuted} inline-flex items-center gap-1`}
               aria-expanded={servicesOpen}
               aria-haspopup="menu"
@@ -175,7 +184,12 @@ export function SiteHeader({
           </div>
 
           {NAV_LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className={navMuted}>
+            <Link
+              key={l.href}
+              href={l.href}
+              data-tour={l.href === "/pricing" ? "nav-pricing" : undefined}
+              className={navMuted}
+            >
               {l.label}
             </Link>
           ))}

@@ -53,7 +53,7 @@ export function SaTaxYearActionsMenu({
   onOpenReturn: () => void;
   onUploadSa100: () => void;
   onUploadSa302: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   onAmendReturn?: () => void;
   className?: string;
   label?: string;
@@ -396,16 +396,18 @@ export function SaTaxYearActionsMenu({
                     blurb="Upload SA100/SA302 or save a return to email."
                   />
                 )}
-                <ActionButton
-                  disabled={pending}
-                  onClick={() => {
-                    setOpen(false);
-                    onDelete();
-                  }}
-                  title="Delete"
-                  blurb="Remove this tax year draft or uploads from the desk."
-                  danger
-                />
+                {onDelete ? (
+                  <ActionButton
+                    disabled={pending}
+                    onClick={() => {
+                      setOpen(false);
+                      onDelete();
+                    }}
+                    title="Delete"
+                    blurb="Remove this tax year draft or uploads from the desk."
+                    danger
+                  />
+                ) : null}
               </div>
             </div>
           </div>,

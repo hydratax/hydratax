@@ -503,6 +503,42 @@ export function pricingCheckoutKey(
 /** Software / practice pricing — separate sections on /pricing */
 export const PRICING_SECTIONS = [
   {
+    id: "self-assessment",
+    title: "Self Assessment",
+    subtitle: "MTD Income Tax digital records and quarterly updates",
+    plans: [
+      {
+        name: "1 SA return",
+        price: 49,
+        period: "/return",
+        blurb: "One Self Assessment return for a sole trader or partner.",
+        features: [
+          "Ledger-linked turnover & expenses",
+          "Zod-validated payloads",
+          "Correlation ID proof",
+          ...SHARED_ADDON_FEATURES,
+        ],
+        cta: "Add SA",
+        highlighted: false,
+      },
+      {
+        name: "SA practice pack",
+        price: 499,
+        period: "/year",
+        blurb: "Up to 15 Self Assessment returns per year.",
+        features: [
+          "Up to 15 SA returns per year",
+          "Quarterly update board",
+          "NINO-linked workspaces",
+          "Junior-safe guided submit",
+          ...SHARED_ADDON_FEATURES,
+        ],
+        cta: "Add SA pack",
+        highlighted: true,
+      },
+    ],
+  },
+  {
     id: "practice",
     title: "Practice desk",
     subtitle:
@@ -645,42 +681,6 @@ export const PRICING_SECTIONS = [
           ...SHARED_ADDON_FEATURES,
         ],
         cta: "Unlock CT",
-        highlighted: true,
-      },
-    ],
-  },
-  {
-    id: "self-assessment",
-    title: "Self Assessment",
-    subtitle: "MTD Income Tax digital records and quarterly updates",
-    plans: [
-      {
-        name: "1 SA return",
-        price: 49,
-        period: "/return",
-        blurb: "One Self Assessment return for a sole trader or partner.",
-        features: [
-          "Ledger-linked turnover & expenses",
-          "Zod-validated payloads",
-          "Correlation ID proof",
-          ...SHARED_ADDON_FEATURES,
-        ],
-        cta: "Add SA",
-        highlighted: false,
-      },
-      {
-        name: "SA practice pack",
-        price: 499,
-        period: "/year",
-        blurb: "Up to 15 Self Assessment returns per year.",
-        features: [
-          "Up to 15 SA returns per year",
-          "Quarterly update board",
-          "NINO-linked workspaces",
-          "Junior-safe guided submit",
-          ...SHARED_ADDON_FEATURES,
-        ],
-        cta: "Add SA pack",
         highlighted: true,
       },
     ],

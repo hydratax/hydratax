@@ -26,6 +26,9 @@ async function lockedResponse(
       headers: {
         "Content-Type": result.pack.contentType,
         "Content-Disposition": `attachment; filename="${result.pack.filename}"`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
         "X-HydraTax-Pdf-Lock": "dob",
         "X-HydraTax-Pdf-Lock-Hint": result.pack.passwordHint,
         ...extraHeaders,
@@ -36,6 +39,9 @@ async function lockedResponse(
     headers: {
       "Content-Type": result.contentType,
       "Content-Disposition": `attachment; filename="${result.filename}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
       ...extraHeaders,
     },
   });

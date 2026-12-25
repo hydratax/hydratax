@@ -6,7 +6,7 @@ import { LEGAL_CONTACT_EMAIL, LEGAL_UPDATED } from "@/lib/legal";
 export const metadata = {
   title: "Cookie notice — HydraTax",
   description:
-    "The cookies and browser storage HydraTax uses. Only strictly necessary storage is used; no advertising or analytics cookies.",
+    "The cookies and browser storage HydraTax uses: essential cookies, plus Google Analytics cookies only with your consent.",
 };
 
 export default function CookieNoticePage() {
@@ -25,21 +25,29 @@ export default function CookieNoticePage() {
           <strong className="text-ink">strictly necessary</strong> to provide a
           service you asked for.
         </p>
+        <p>
+          <strong className="text-ink">
+            Essential cookies:
+          </strong>{" "}
+          we use these to keep you signed in, protect your account and remember
+          your choices. They do not need your consent.
+        </p>
+        <p>
+          <strong className="text-ink">
+            Analytics cookies (Google Analytics):
+          </strong>{" "}
+          with your permission we use Google Analytics to understand how the
+          site is used and to improve it. These cookies are only set after you
+          click <em>Accept all</em> on the cookie banner. If you click{" "}
+          <em>Reject all</em>, no Google analytics or advertising cookies are
+          set. You can change your choice at any time using{" "}
+          <strong className="text-ink">Cookie settings</strong> in the footer.
+        </p>
         {needsConsent ? (
-          <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">
-            Non-essential storage is configured, but no consent mechanism is
-            published. This notice must be updated before release.
+          <p className="text-xs text-ink-soft">
+            Analytics items below are marked as requiring consent.
           </p>
-        ) : (
-          <p>
-            <strong className="text-ink">
-              HydraTax currently uses only strictly necessary storage.
-            </strong>{" "}
-            We do not use advertising, tracking or analytics cookies, so there
-            is no cookie banner to accept. If that changes we will ask for your
-            consent first and update this page.
-          </p>
-        )}
+        ) : null}
       </section>
 
       <LegalH2>What we store</LegalH2>

@@ -8,6 +8,15 @@ import { getPracticeEntitlements } from "@/server/actions/account";
 import { DashboardClientFilters } from "@/components/dashboard-client-filters";
 import { DashboardServiceCard } from "@/components/dashboard-service-card";
 import {
+  DashboardVisualOverview,
+  type DeskBucket,
+} from "@/components/dashboard-visual-overview";
+import {
+  loadPracticeMemberRoster,
+  loadPracticePerformanceEvents,
+} from "@/server/analytics/practice-metrics";
+import { listTeamMembers } from "@/server/actions/team";
+import {
   moduleLabel,
   pricingHashForModule,
   type ServiceModule,
@@ -15,6 +24,7 @@ import {
 import { canAccessModule, moduleAccessLabel } from "@/lib/access";
 import { displayPracticeName } from "@/lib/practice-name";
 import { clientSlugFor } from "@/lib/client-slug";
+import { personKeySlug } from "@/lib/sa-taxpayer";
 import { loadSaDeskRows } from "@/server/sa/load-sa-desk-rows";
 import { derivePayrollClientSummary } from "@/lib/payroll-client-status";
 import { deriveVatClientSummary } from "@/lib/vat-client-status";
@@ -86,7 +96,7 @@ export default async function DashboardPage() {
   const { isPresentationDemoMode } = await import(
     "@/server/demo/presentation-mode"
   );
-  const [clients, hmrc, entitlements, presentationDemo, unread] =
+  const [clients, hmrc, entitlements, presentationDemo, unread, teamMembers] =
     await Promise.all([
       listClients(),
       getHmrcEnvInfo(),
@@ -97,9 +107,53 @@ export default async function DashboardPage() {
         chat: 0,
         total: 0,
       })),
+      listTeamMembers().catch(() => []),
     ]);
   const peers = clients.map((c) => ({ id: c.id, name: c.name }));
   const unlocked = new Set(entitlements.modules);
+  const hasFullAccess = session.moduleAccesses.includes("full");
+
+  // Single-product users go straight to their module desk.
+  // Only show the Practice overview (/dashboard) for Practice desk plans or multi-module users.
+  const SINGLE_MODULE_ROUTES = {
+    self_assessment: "/clients?desk=sa",
+    vat: "/clients?desk=vat",
+    corporation_tax: "/clients?desk=ct600",
+    payroll: "/clients?desk=payroll",
+    company_secretarial: "/company-secretarial",
+  } as const;
+  type PrimaryModule = keyof typeof SINGLE_MODULE_ROUTES;
+  const PRIMARY_MODULES = Object.keys(SINGLE_MODULE_ROUTES) as PrimaryModule[];
+  const canAccessPrimary = (mod: PrimaryModule) =>
+    mod === "company_secretarial"
+      ? hasFullAccess
+      : canAccessModule(session.moduleAccesses, mod);
+
+  if (!presentationDemo && !unlocked.has("practice_desk")) {
+    const activePrimaryModules = PRIMARY_MODULES.filter(
+      (mod) => unlocked.has(mod) && (hasFullAccess || canAccessPrimary(mod)),
+    );
+    if (activePrimaryModules.length === 1) {
+      redirect(SINGLE_MODULE_ROUTES[activePrimaryModules[0]]);
+    }
+    // Individual / sole trader without a Practice desk plan or multi-module pack:
+    // never confuse them with the 6-card Practice overview — take them straight to Self Assessment.
+    if (
+      activePrimaryModules.length === 0 &&
+      entitlements.orgType !== "practice"
+    ) {
+      redirect("/clients?desk=sa");
+    }
+  }
+
+  // Team members restricted to a single filing module also go straight to their desk.
+  if (!presentationDemo && !hasFullAccess) {
+    const grantedPrimary = PRIMARY_MODULES.filter(canAccessPrimary);
+    if (grantedPrimary.length === 1) {
+      redirect(SINGLE_MODULE_ROUTES[grantedPrimary[0]]);
+    }
+  }
+
   const railLinks = buildRailLinks();
   // Desk cards use data already on the client row — no per-client VAT/CT/PAYE
   // return fetches (those N+1 round-trips made local nav multi-second).
@@ -192,7 +246,6 @@ export default async function DashboardPage() {
     },
   ];
 
-  const hasFullAccess = session.moduleAccesses.includes("full");
   const canAccessRail = (mod: string) => {
     if (hasFullAccess) return true;
     if (
@@ -219,9 +272,157 @@ export default async function DashboardPage() {
     return false;
   });
 
+  const visualDesks: DeskBucket[] = [];
+  if (canAccessRail("self_assessment")) {
+    const allSa = [...saDesk.directors, ...saDesk.soleTraders];
+    const saStatus = (stage: string): "done" | "drafted" | "left" => {
+      if (stage === "submitted" || stage === "completed") return "done";
+      if (
+        stage === "drafted" ||
+        stage === "in_progress" ||
+        stage === "sent_for_approval" ||
+        stage === "bank_statements_received"
+      ) {
+        return "drafted";
+      }
+      return "left";
+    };
+    const saAccounts = [
+      ...saDesk.directors.map((d) => ({
+        id: d.key,
+        name: d.fullName,
+        status: saStatus(d.workStage),
+        statusLabel: d.workStage.replace(/_/g, " "),
+        href: `/self-assessment/${personKeySlug(d.key)}`,
+      })),
+      ...saDesk.soleTraders.map((s) => ({
+        id: s.id,
+        name: s.name,
+        status: saStatus(s.workStage),
+        statusLabel: s.workStage.replace(/_/g, " "),
+        href: `/clients/${s.slug}/self-assessment`,
+      })),
+    ];
+    visualDesks.push({
+      id: "sa",
+      label: "Self Assessment (SA100)",
+      href: "/clients?desk=sa",
+      done: saAccounts.filter((a) => a.status === "done").length,
+      drafted: saAccounts.filter((a) => a.status === "drafted").length,
+      left: saAccounts.filter((a) => a.status === "left").length,
+      accounts: saAccounts,
+    });
+  }
+  if (canAccessRail("corporation_tax")) {
+    const ctStatus = (st: string): "done" | "drafted" | "left" => {
+      if (st === "submitted" || st === "accepted") return "done";
+      if (st === "drafted" || st === "ready") return "drafted";
+      return "left";
+    };
+    const ctAccounts = ctItems.map((c) => ({
+      id: c.id,
+      name: c.name,
+      status: ctStatus(c.ct.status),
+      statusLabel: c.ct.status.replace(/_/g, " "),
+      href: `/clients/${c.slug}/corporation-tax`,
+    }));
+    visualDesks.push({
+      id: "ct",
+      label: "Accounts & CT600",
+      href: "/clients?desk=ct600",
+      done: ctAccounts.filter((a) => a.status === "done").length,
+      drafted: ctAccounts.filter((a) => a.status === "drafted").length,
+      left: ctAccounts.filter((a) => a.status === "left").length,
+      accounts: ctAccounts,
+    });
+  }
+  if (canAccessRail("vat")) {
+    const vatStatus = (st: string): "done" | "drafted" | "left" => {
+      if (st === "submitted" || st === "completed" || st === "approved") {
+        return "done";
+      }
+      if (st === "drafted" || st === "emailed") return "drafted";
+      return "left";
+    };
+    const vatAccounts = vatItems.map((v) => ({
+      id: v.id,
+      name: v.name,
+      status: vatStatus(v.vat.status),
+      statusLabel: v.vat.status.replace(/_/g, " "),
+      href: `/clients/${v.slug}/vat`,
+    }));
+    visualDesks.push({
+      id: "vat",
+      label: "MTD VAT",
+      href: "/clients?desk=vat",
+      done: vatAccounts.filter((a) => a.status === "done").length,
+      drafted: vatAccounts.filter((a) => a.status === "drafted").length,
+      left: vatAccounts.filter((a) => a.status === "left").length,
+      accounts: vatAccounts,
+    });
+  }
+  if (canAccessRail("payroll")) {
+    const payStatus = (st: string): "done" | "drafted" | "left" => {
+      if (st === "submitted") return "done";
+      if (st === "generated") return "drafted";
+      return "left";
+    };
+    const payAccounts = payrollItems.map((p) => ({
+      id: p.id,
+      name: p.name,
+      status: payStatus(p.payroll.status),
+      statusLabel: p.payroll.status.replace(/_/g, " "),
+      href: `/clients/${p.slug}/payroll`,
+    }));
+    visualDesks.push({
+      id: "payroll",
+      label: "PAYE / RTI",
+      href: "/clients?desk=payroll",
+      done: payAccounts.filter((a) => a.status === "done").length,
+      drafted: payAccounts.filter((a) => a.status === "drafted").length,
+      left: payAccounts.filter((a) => a.status === "left").length,
+      accounts: payAccounts,
+    });
+  }
+
+  const canSeePerformance =
+    session.role === "owner" ||
+    canAccessModule(session.moduleAccesses, "performance");
+
+  // Load real user_id-keyed member roster + exhaustive practice performance events
+  const { roster: memberRoster, idAliasMap } = canSeePerformance
+    ? await loadPracticeMemberRoster({
+        practiceId: session.practiceId,
+        currentUserId: session.userId,
+        currentEmail: session.email,
+        currentRole: session.role,
+      }).catch(() => ({
+        roster: [
+          {
+            id: session.userId,
+            name: (session.email ?? "").split("@")[0] || "Practice Owner",
+            role: session.role === "owner" ? "Owner" : "Admin",
+          },
+        ],
+        idAliasMap: new Map([[session.userId, session.userId]]),
+      }))
+    : { roster: [], idAliasMap: new Map<string, string>() };
+
+  const performanceEvents = canSeePerformance
+    ? await loadPracticePerformanceEvents({
+        practiceId: session.practiceId,
+        defaultActorId: session.userId,
+        clients,
+        idAliasMap,
+      }).catch(() => [])
+    : [];
+
   return (
     <div className="space-y-9">
-      <div className="dashboard-hero flex flex-wrap items-end justify-between gap-4">
+      <div
+        data-tour="dashboard-hero"
+        className="dashboard-hero flex flex-wrap items-end justify-between gap-4"
+      >
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
             {presentationDemo ? "Sales demo" : "Practice overview"}
@@ -248,6 +449,7 @@ export default async function DashboardPage() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/tasks"
+            data-tour="dashboard-tasks"
             className="btn btn-secondary inline-flex items-center gap-2 text-sm"
           >
             <span>Tasks</span>
@@ -260,7 +462,17 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <section>
+      {canSeePerformance ? (
+        <DashboardVisualOverview
+          desks={visualDesks}
+          events={performanceEvents}
+          members={memberRoster}
+          totalClients={clients.length}
+          practiceName={displayPracticeName(session.practiceName)}
+        />
+      ) : null}
+
+      <section data-tour="dashboard-services">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="display text-2xl text-ink">Your services</h2>
@@ -314,7 +526,8 @@ export default async function DashboardPage() {
         </div>
       </section>
 
-      <DashboardClientFilters
+      <div data-tour="dashboard-clients">
+        <DashboardClientFilters
         clients={clients.map((c) => ({
           id: c.id,
           slug: clientSlugFor({ id: c.id, name: c.name }, peers),
@@ -340,6 +553,7 @@ export default async function DashboardPage() {
         stats={visibleStats}
         canAddClients={hasFullAccess && unlocked.has("clients")}
       />
+      </div>
     </div>
   );
 }

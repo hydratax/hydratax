@@ -19,7 +19,7 @@ export type OnboardedCompanyOption = {
   contactEmail: string | null;
 };
 
-type Desk = "vat" | "payroll" | "all";
+type Desk = "sa" | "vat" | "payroll" | "all";
 
 export function AddClientChooser({
   companies,
@@ -27,11 +27,13 @@ export function AddClientChooser({
   defaultContactEmail = null,
   /** Solo / empty practice — skip the “pick onboarded company” step. */
   skipChooser = false,
+  singleUser = false,
 }: {
   companies: OnboardedCompanyOption[];
   desk?: Desk;
   defaultContactEmail?: string | null;
   skipChooser?: boolean;
+  singleUser?: boolean;
 }) {
   const router = useRouter();
   const startOnNew = skipChooser || companies.length === 0;
@@ -69,6 +71,8 @@ export function AddClientChooser({
         ) : null}
         <div className="panel p-5">
           <CreateClientForm
+            desk={desk}
+            singleUser={singleUser}
             defaultVat={desk === "vat"}
             defaultEmployer={desk === "payroll"}
             defaultContactEmail={defaultContactEmail}
@@ -76,7 +80,7 @@ export function AddClientChooser({
         </div>
         <p className="text-sm">
           <Link
-            href="/clients"
+            href={desk === "sa" ? "/clients?desk=sa" : "/clients"}
             className="font-semibold text-sea hover:underline"
           >
             ← Cancel

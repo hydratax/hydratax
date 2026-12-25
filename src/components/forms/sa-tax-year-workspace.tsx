@@ -44,6 +44,7 @@ import {
 
 export type SaFiledDocRow = {
   id: string;
+  clientId?: string;
   filename: string;
   blobUrl: string;
   taxYear: string | null;
@@ -81,7 +82,8 @@ export function SaTaxYearWorkspace({
       | "amendmentOfId"
       | "locked"
       | "hmrcCorrelationId"
-    >
+      | "submittedAt"
+    > & { clientId?: string }
   >;
   filedDocs?: SaFiledDocRow[];
   clientId: string;
@@ -115,6 +117,8 @@ export function SaTaxYearWorkspace({
   const [confirmDelete, setConfirmDelete] = useState<{
     year: SaTaxYear;
     status: string;
+    amendmentIndex: number;
+    returnClientId?: string;
     message: string;
   } | null>(null);
   /** Optimistic: years removed locally before / after server delete. */
@@ -434,53 +438,68 @@ export function SaTaxYearWorkspace({
     );
   }
 
-  function askDeleteYear(year: SaTaxYear, status: string) {
+  function askDeleteYear(
+    year: SaTaxYear,
+    status: string,
+    amendmentIndex = 0,
+    returnClientId?: string,
+  ) {
+    const label = amendmentCardLabel(year.label, amendmentIndex);
     const message =
-      status === "draft"
-        ? `Delete the ${year.label} draft? This removes the saved SA100 for that year from this desk.`
-        : status === "submitted" || status === "accepted"
-          ? `Remove the ${year.label} filed return from this desk?`
-          : `Remove ${year.label} from this list?`;
-    setConfirmDelete({ year, status, message });
+      amendmentIndex > 0
+        ? `Delete the ${label} amendment draft? Your original filed ${year.label} return remains locked.`
+        : status === "draft"
+          ? `Delete the ${year.label} draft? This removes the saved SA100 for that year from this desk.`
+          : status === "submitted" || status === "accepted"
+            ? `Remove the ${year.label} filed return from this desk?`
+            : `Remove ${year.label} from this list?`;
+    setConfirmDelete({ year, status, amendmentIndex, returnClientId, message });
   }
 
   function confirmDeleteYear() {
     if (!confirmDelete) return;
-    const { year, status } = confirmDelete;
+    const { year, status, amendmentIndex, returnClientId } = confirmDelete;
     setConfirmDelete(null);
     setErr(null);
     setMsg(null);
 
-    // Hide immediately so the card cannot linger (filing year auto-seeds).
-    setRemovedYears((prev) =>
-      prev.includes(year.label) ? prev : [...prev, year.label],
-    );
-    setHiddenYears((prev) =>
-      prev.includes(year.label) ? prev : [...prev, year.label],
-    );
-    setExtraYears((prev) => prev.filter((y) => y !== year.label));
+    // Only hide the whole year card when deleting the original AR 0 shell —
+    // deleting an amendment (AR > 0) keeps the locked original return visible.
+    if (amendmentIndex === 0) {
+      setRemovedYears((prev) =>
+        prev.includes(year.label) ? prev : [...prev, year.label],
+      );
+      setHiddenYears((prev) =>
+        prev.includes(year.label) ? prev : [...prev, year.label],
+      );
+      setExtraYears((prev) => prev.filter((y) => y !== year.label));
+    }
 
     start(async () => {
       try {
         // Always clear durable/memory drafts for this year — even when the card
         // looked "Not started", an orphan draft must not resurrect on re-add.
         await deleteSa100Return({
-          clientId,
+          clientId: returnClientId || clientId,
           taxYear: year.label,
           taxpayerId,
+          amendmentIndex,
+          statuses: amendmentIndex > 0 ? ["draft"] : undefined,
         }).catch((e) => {
           if (status === "none") return;
           throw e;
         });
+        const label = amendmentCardLabel(year.label, amendmentIndex);
         setMsg(
-          status === "none" ? `${year.label} removed` : `${year.label} deleted`,
+          status === "none" ? `${label} removed` : `${label} deleted`,
         );
         if (activeYear === year.label) backToPick();
         else router.refresh();
       } catch (e) {
-        // Restore the card if the server delete failed.
-        setRemovedYears((prev) => prev.filter((y) => y !== year.label));
-        setHiddenYears((prev) => prev.filter((y) => y !== year.label));
+        if (amendmentIndex === 0) {
+          setRemovedYears((prev) => prev.filter((y) => y !== year.label));
+          setHiddenYears((prev) => prev.filter((y) => y !== year.label));
+        }
         setErr(messageFromUnknown(e, "Could not delete"));
       }
     });
@@ -743,12 +762,15 @@ export function SaTaxYearWorkspace({
                       <SaTaxYearActionsMenu
                         label="▾"
                         ctx={{
-                          clientId,
+                          clientId: match?.clientId || clientId,
                           clientName,
                           contactEmail,
                           taxYearLabel: displayLabel,
                           statusLabel: badge || "Not started",
-                          returnId: match?.id ?? null,
+                          returnId:
+                            match?.id && !match.id.startsWith("hmrc-receipt-")
+                              ? match.id
+                              : null,
                           sa100DocumentId: docs?.return?.id ?? null,
                           sa302DocumentId: docs?.sa302?.id ?? null,
                           canAmend,
@@ -760,7 +782,17 @@ export function SaTaxYearWorkspace({
                         onOpenReturn={() => openFiling(year, amendmentIndex)}
                         onUploadSa100={() => pickUpload(year.label, "return")}
                         onUploadSa302={() => pickUpload(year.label, "sa302")}
-                        onDelete={() => askDeleteYear(year, status)}
+                        onDelete={
+                          locked
+                            ? undefined
+                            : () =>
+                                askDeleteYear(
+                                  year,
+                                  status,
+                                  amendmentIndex,
+                                  match?.clientId,
+                                )
+                        }
                         onAmendReturn={
                           canAmend
                             ? () => amendReturn(year, match?.id ?? null)
@@ -782,7 +814,10 @@ export function SaTaxYearWorkspace({
                     </span>
                   </div>
                 </summary>
-                {(docs?.return || docs?.sa302 || match?.id) && (
+                {(docs?.return ||
+                  docs?.sa302 ||
+                  match?.id ||
+                  match?.hmrcCorrelationId) && (
                   <div className="space-y-3 border-t border-line px-4 pb-4 pt-3">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
                       {docs?.return ? (
@@ -798,9 +833,9 @@ export function SaTaxYearWorkspace({
                           </a>
                           <AbbrInfo code="SA100" />
                         </span>
-                      ) : match?.id ? (
+                      ) : match?.id && !match.id.startsWith("hmrc-receipt-") ? (
                         <a
-                          href={`/api/clients/${clientId}/sa100/${match.id}/sa100.pdf?view=1`}
+                          href={`/api/clients/${match.clientId || clientId}/sa100/${match.id}/sa100.pdf?view=1`}
                           target="_blank"
                           rel="noreferrer"
                           className="font-medium text-sea hover:underline"
@@ -821,15 +856,23 @@ export function SaTaxYearWorkspace({
                           </a>
                           <AbbrInfo code="SA302" />
                         </span>
-                      ) : match?.id ? (
+                      ) : match?.id && !match.id.startsWith("hmrc-receipt-") ? (
                         <a
-                          href={`/api/clients/${clientId}/sa100/${match.id}/sa302.pdf?view=1`}
+                          href={`/api/clients/${match.clientId || clientId}/sa100/${match.id}/sa302.pdf?view=1`}
                           target="_blank"
                           rel="noreferrer"
                           className="font-medium text-sea hover:underline"
                         >
                           View SA302
                         </a>
+                      ) : null}
+                      {match?.hmrcCorrelationId ? (
+                        <span className="font-mono text-[11px] text-emerald-800">
+                          HMRC ref: {match.hmrcCorrelationId}
+                          {match.submittedAt
+                            ? ` · ${new Date(match.submittedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+                            : ""}
+                        </span>
                       ) : null}
                     </div>
                   </div>

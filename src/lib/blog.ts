@@ -22,6 +22,105 @@ export type BlogPost = {
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "self-assessment-deadline-31-january-2027-how-to-file-sa100-online",
+    title:
+      "Self Assessment Deadline 31 January 2027: How to File Your 2025–26 Tax Return Online Yourself & Avoid the £100 HMRC Penalty",
+    description:
+      "Complete UK guide to filing your 2025–26 Self Assessment (SA100) before midnight on 31 January 2027. Check who must file, official 2025–26 Income Tax & Class 4 NI rates, HMRC late penalties, and how to submit online in minutes with 50% off (code NEWYEAR27).",
+    keywords: [
+      "Self Assessment deadline 31 January 2027",
+      "file Self Assessment online UK",
+      "how to do Self Assessment yourself",
+      "SA100 2025 26 tax return",
+      "HMRC £100 late filing penalty",
+      "Self Assessment software UK",
+      "SA302 tax calculation online",
+      "sole trader tax return 2025 26",
+    ],
+    publishedAt: "2026-12-24",
+    updatedAt: "2026-12-24",
+    readingMinutes: 7,
+    category: "Self Assessment",
+    relatedHref: "/self-assessment-tax-return",
+    relatedLabel: "File Self Assessment now (50% off with NEWYEAR27)",
+    faq: [
+      {
+        q: "What is the deadline for the 2025–26 Self Assessment tax return?",
+        a: "Midnight on 31 January 2027. Both your online SA100 submission and any balancing payment due to HMRC must be completed by 31 January 2027 to avoid penalties and late interest.",
+      },
+      {
+        q: "How much is the HMRC late Self Assessment penalty?",
+        a: "Missing the 31 January deadline by even 1 day triggers an automatic £100 fine — even if you owe £0 tax. After 3 months, HMRC adds £10 per day up to £900, followed by 5% or £300 at 6 months and again at 12 months.",
+      },
+      {
+        q: "Do I need an accountant to submit my Self Assessment?",
+        a: "No. Most sole traders, landlords, freelancers, and company directors can complete and submit their SA100 online themselves using HMRC-ready software like HydraTax, which calculates tax automatically and produces your SA302.",
+      },
+      {
+        q: "What are the 2025–26 UK Income Tax and Class 4 NI rates?",
+        a: "For England, Wales, and Northern Ireland in 2025–26: Personal Allowance £12,570 (0%), Basic rate 20% up to £50,270, Higher rate 40% up to £125,140, Additional rate 45% above £125,140. Dividend allowance is £500 (8.75% / 33.75% / 39.35%). Self-employed Class 4 NI is 6% between £12,570 and £50,270, and 2% above.",
+      },
+    ],
+    body: [
+      {
+        type: "p",
+        text: "The 31 January 2027 deadline for the 2025–26 UK tax year (6 April 2025 to 5 April 2026) is fast approaching. Every year, over a million UK taxpayers leave their Self Assessment until the final week — and hundreds of thousands get hit with an automatic £100 HMRC penalty simply for missing midnight on 31 January.",
+      },
+      {
+        type: "callout",
+        text: "New Year 2027 Offer: File your 2025–26 Self Assessment directly with HMRC using HydraTax and get 50% off until 31 January 2027 with code NEWYEAR27.",
+      },
+      {
+        type: "h2",
+        text: "Who needs to file a 2025–26 Self Assessment by 31 January 2027?",
+      },
+      {
+        type: "ul",
+        items: [
+          "Self-employed sole traders who earned more than £1,000 gross trading income between 6 April 2025 and 5 April 2026",
+          "Partners in a business partnership",
+          "UK landlords receiving untaxed property rental income",
+          "Company directors receiving dividends or untaxed income",
+          "Anyone with untaxed savings, investment, foreign income, or High Income Child Benefit Charge",
+        ],
+      },
+      {
+        type: "h2",
+        text: "What you need before you start (takes 5 minutes to gather)",
+      },
+      {
+        type: "ul",
+        items: [
+          "Your 10-digit Personal Unique Taxpayer Reference (UTR) and National Insurance number (NINO)",
+          "P60 or P45 if you also had PAYE employment income in 2025–26",
+          "Bank statements or summary of your self-employed sales and allowable business expenses (HydraTax can import PDF/CSV bank statements directly)",
+          "Dividend vouchers, bank interest statements, or rental income & expense totals",
+        ],
+      },
+      {
+        type: "h2",
+        text: "Official 2025–26 UK tax rates at a glance",
+      },
+      {
+        type: "ul",
+        items: [
+          "Personal Allowance: £12,570 (tapered by £1 for every £2 over £100,000)",
+          "Income Tax (England, Wales & NI): 20% basic rate (£12,571–£50,270), 40% higher rate (£50,271–£125,140), 45% additional rate (over £125,140)",
+          "Dividend Allowance: £500 at 0%, then 8.75% / 33.75% / 39.35%",
+          "Self-Employed Class 4 NI: 6% on profits between £12,570 and £50,270, and 2% above £50,270 (Class 2 is no longer compulsory, voluntary £3.50/wk)",
+        ],
+      },
+      {
+        type: "h2",
+        text: "How to submit your SA100 online without an accountant",
+      },
+      {
+        type: "p",
+        text: "With HydraTax, you do not need to decipher HMRC box numbers or pay £300+ for a straightforward return. Create your account, enter your income or upload bank statements, check your live SA302 tax calculation, and submit directly to HMRC before 31 January 2027 — with instant downloadable SA100 and SA302 PDFs.",
+      },
+    ],
+  },
+  {
     slug: "how-to-verify-identity-companies-house",
     title:
       "How to verify your identity for Companies House — personal codes, deadlines and what to do next",

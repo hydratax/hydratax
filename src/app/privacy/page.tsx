@@ -273,10 +273,12 @@ export default function PrivacyNoticePage() {
       <section id="cookies" className="scroll-mt-24 space-y-3">
         <LegalH2>10. Cookies</LegalH2>
         <p>
-          We currently use only cookies and similar browser storage that are
-          strictly necessary to keep you signed in, secure the service and
-          remember your choices. We do not use advertising or analytics
-          cookies. Full list:{" "}
+          We use cookies and similar browser storage that are strictly
+          necessary to keep you signed in, secure the service and remember
+          your choices. With your consent we also use Google Analytics to
+          understand how the site is used; these cookies are only set after
+          you click &quot;Accept all&quot; and you can change your choice at
+          any time using Cookie settings in the footer. Full list:{" "}
           <LegalLink href="/legal/cookies">Cookie notice</LegalLink>.
         </p>
         <p>

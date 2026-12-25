@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { getOptionalSession } from "@/server/auth/session";
+import { requireApiSession } from "@/server/auth/api-session";
 import { isMemoryStore, isSupabaseConfigured } from "@/lib/env";
+import { canAccessModule } from "@/lib/access";
 import { clientSlugFor } from "@/lib/client-slug";
 import {
   displayPersonName,
@@ -11,6 +12,9 @@ import {
 import type { PracticeChatMessage } from "@/lib/practice-tasks";
 
 export const runtime = "nodejs";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type CachedClients = {
   expiresAt: number;
@@ -37,10 +41,9 @@ async function chatDb() {
 }
 
 export async function GET(request: Request) {
-  const session = await getOptionalSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireApiSession();
+  if (!auth.ok) return auth.response;
+  const { session } = auth;
   if (!isSupabaseConfigured() || isMemoryStore()) {
     return NextResponse.json({ messages: [], unread: {}, members: [], clients: [] });
   }
@@ -52,12 +55,20 @@ export async function GET(request: Request) {
     const supabase = await chatDb();
 
     if (type === "clients") {
+      // Only practitioners authorised for Self Assessment or Corporation Tax
+      // may search by tax identifiers; admin-only or single-module staff only see names & company numbers.
+      const access = session.moduleAccesses ?? session.moduleAccess;
+      const canSeeTaxIds =
+        session.role === "owner" ||
+        canAccessModule(access, "self_assessment") ||
+        canAccessModule(access, "corporation_tax");
+      const cacheKey = `${session.practiceId}:${canSeeTaxIds ? "tax" : "basic"}`;
       const now = Date.now();
-      const hit = clientsCache.get(session.practiceId);
+      const hit = clientsCache.get(cacheKey);
       if (hit && hit.expiresAt > now) {
         return NextResponse.json(
           { clients: hit.clients },
-          { headers: { "Cache-Control": "private, max-age=30" } },
+          { headers: { "Cache-Control": "private, no-store" } },
         );
       }
 
@@ -100,10 +111,14 @@ export async function GET(request: Request) {
         const name = String(c.name ?? "").trim();
         if (!name) continue;
         const companyNumber = (c.company_number as string | null) ?? null;
-        const utr = (c.utr as string | null) ?? null;
-        const nino = (c.nino as string | null) ?? null;
-        const phone = (c.contact_phone as string | null) ?? null;
-        const address = (c.address as string | null) ?? null;
+        const utr = canSeeTaxIds ? ((c.utr as string | null) ?? null) : null;
+        const nino = canSeeTaxIds ? ((c.nino as string | null) ?? null) : null;
+        const phone = canSeeTaxIds
+          ? ((c.contact_phone as string | null) ?? null)
+          : null;
+        const address = canSeeTaxIds
+          ? ((c.address as string | null) ?? null)
+          : null;
         const kindType = String(c.type ?? "limited_company");
         const slug = clientSlugFor({ id, name }, peers);
         const searchText = buildSearchText([
@@ -152,7 +167,7 @@ export async function GET(request: Request) {
         }
 
         // Surface every Self Assessment person (director / shareholder / individual)
-        // with their NINO, Personal UTR, phone, and postcode/address!
+        // with identifiers restricted to staff authorised for tax desks.
         const taxpayers = Array.isArray(c.sa_taxpayers)
           ? (c.sa_taxpayers as SaTaxpayer[])
           : [];
@@ -167,8 +182,8 @@ export async function GET(request: Request) {
           const displayName = displayPersonName(tpName);
           const tpSubtitle = [
             "SA",
-            tp.nino ? tp.nino : null,
-            tp.utr ? `UTR ${tp.utr}` : null,
+            canSeeTaxIds && tp.nino ? tp.nino : null,
+            canSeeTaxIds && tp.utr ? `UTR ${tp.utr}` : null,
           ]
             .filter(Boolean)
             .join(" · ");
@@ -181,11 +196,11 @@ export async function GET(request: Request) {
             searchText: buildSearchText([
               displayName,
               tpName,
-              tp.nino,
-              tp.utr,
-              tp.phone,
-              tp.address,
-              tp.email,
+              canSeeTaxIds ? tp.nino : null,
+              canSeeTaxIds ? tp.utr : null,
+              canSeeTaxIds ? tp.phone : null,
+              canSeeTaxIds ? tp.address : null,
+              canSeeTaxIds ? tp.email : null,
               tp.tradingAs,
               name,
               companyNumber,
@@ -195,13 +210,13 @@ export async function GET(request: Request) {
       }
 
       results.sort((a, b) => a.name.localeCompare(b.name));
-      clientsCache.set(session.practiceId, {
+      clientsCache.set(cacheKey, {
         expiresAt: now + CLIENTS_CACHE_TTL_MS,
         clients: results,
       });
       return NextResponse.json(
         { clients: results },
-        { headers: { "Cache-Control": "private, max-age=30" } },
+        { headers: { "Cache-Control": "private, no-store" } },
       );
     }
 
@@ -294,6 +309,12 @@ export async function GET(request: Request) {
     // type === "messages" (returns thread messages + unread counts + optional members in ONE request)
     const peerParam = url.searchParams.get("peer");
     const peerUserId = peerParam && peerParam !== "__team__" ? peerParam : null;
+    if (peerUserId !== null && !UUID_RE.test(peerUserId)) {
+      return NextResponse.json(
+        { error: "Invalid peer id" },
+        { status: 400, headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     const includeMembers = url.searchParams.get("includeMembers") === "1";
 
     let msgQuery = supabase
@@ -379,10 +400,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const session = await getOptionalSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireApiSession();
+  if (!auth.ok) return auth.response;
+  const { session } = auth;
   if (!isSupabaseConfigured() || isMemoryStore()) {
     return NextResponse.json({ ok: true });
   }
@@ -391,7 +411,11 @@ export async function POST(request: Request) {
       action?: string;
       peerUserId?: string | null;
     };
-    if (body.action === "mark_read" && body.peerUserId) {
+    if (
+      body.action === "mark_read" &&
+      body.peerUserId &&
+      UUID_RE.test(body.peerUserId)
+    ) {
       const supabase = await chatDb();
       await supabase
         .from("practice_chat_messages")

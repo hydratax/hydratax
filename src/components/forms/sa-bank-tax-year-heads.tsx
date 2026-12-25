@@ -11,6 +11,8 @@ import {
   SA103F_HEAD_META,
   SA_ALLOCATE_CHOICE_LABEL,
   bankCategoryToSaField,
+  detectRecurringSaIncomeForm,
+  isSaIncomeHead,
   resolveAllocateTarget,
   saHeadDisplayPence,
   suggestSaFormForCategory,
@@ -85,8 +87,9 @@ function shortFormLabel(choice: SaAllocateChoice) {
   return "SA103F";
 }
 
-/** Desk allocate targets — employment (SA102) is filled from PAYE, not bank heads. */
+/** Desk allocate targets — user can freely switch between SA102, SA103F, SA105, or keep unallocated. */
 const CHOICE_OPTIONS: SaAllocateChoice[] = [
+  "sa102",
   "sa103f",
   "sa105",
   "unallocated",
@@ -164,10 +167,13 @@ export function SaBankTaxYearHeads({
     return { years, unassigned };
   }, [transactions]);
 
-  function defaultFormForHead(
+  function suggestionForHead(
     field: SaSelfEmploymentMoneyField,
     rows: Tx[],
-  ): Exclude<SaAllocateForm, "sa102"> {
+  ): { form: SaAllocateForm; reason: string | null } {
+    if (isSaIncomeHead(field)) {
+      return detectRecurringSaIncomeForm(rows, formSignals);
+    }
     const cats = rows.map((r) => r.category);
     const votes = cats.map((c) => suggestSaFormForCategory(c, formSignals));
     const score = { sa103f: 0, sa105: 0 };
@@ -175,7 +181,17 @@ export function SaBankTaxYearHeads({
       if (v === "sa105") score.sa105 += 1;
       else score.sa103f += 1;
     }
-    return score.sa105 >= score.sa103f ? "sa105" : "sa103f";
+    return {
+      form: score.sa105 >= score.sa103f ? "sa105" : "sa103f",
+      reason: null,
+    };
+  }
+
+  function defaultFormForHead(
+    field: SaSelfEmploymentMoneyField,
+    rows: Tx[],
+  ): SaAllocateForm {
+    return suggestionForHead(field, rows).form;
   }
 
   function choiceFor(
@@ -183,8 +199,7 @@ export function SaBankTaxYearHeads({
     field: SaSelfEmploymentMoneyField,
     rows: Tx[],
   ): SaAllocateChoice {
-    const raw = formByHead[headKey] ?? defaultFormForHead(field, rows);
-    return raw === "sa102" ? "sa103f" : raw;
+    return formByHead[headKey] ?? defaultFormForHead(field, rows);
   }
 
   function headsForYear(txs: Tx[]) {
@@ -416,7 +431,11 @@ export function SaBankTaxYearHeads({
   }, 0);
 
   return (
-    <div id="sa-bank-tax-year-heads" className="space-y-4">
+    <div
+      id="sa-bank-tax-year-heads"
+      data-tour="sa-bank-allocations"
+      className="space-y-4"
+    >
       <FormErrorBanner error={error} />
       {ok ? <p className="text-sm text-ok">{ok}</p> : null}
 
@@ -634,50 +653,118 @@ export function SaBankTaxYearHeads({
                 </p>
               ) : null}
 
-              {heads.map((head) => {
-                const headKey = `${year.label}:AR${amendmentIndex}:${head.field}`;
-                const headOpen = openHeads[headKey] ?? false;
-                const choice = choiceFor(headKey, head.field, head.rows);
-                const formChoice =
-                  choice === "sa102" ? ("sa103f" as const) : choice;
-                const target =
-                  formChoice === "unallocated"
-                    ? null
-                    : resolveAllocateTarget(formChoice, head.field);
-                const boxTitle =
-                  target?.boxLabel ?? `Box ${head.box} · ${head.label}`;
-                return (
-                  <div
-                    key={headKey}
-                    className="rounded-lg border border-line bg-sand/30"
-                  >
-                    <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
-                      <button
-                        type="button"
-                        className="min-w-0 flex-1 text-left"
-                        onClick={() =>
-                          setOpenHeads((prev) => ({
-                            ...prev,
-                            [headKey]: !headOpen,
-                          }))
-                        }
+              {(
+                [
+                  {
+                    kind: "income" as const,
+                    heading: "Income",
+                    items: heads.filter((h) => isSaIncomeHead(h.field)),
+                  },
+                  {
+                    kind: "expense" as const,
+                    heading: "Expenses",
+                    items: heads.filter((h) => !isSaIncomeHead(h.field)),
+                  },
+                ] as const
+              )
+                .filter((group) => group.items.length > 0)
+                .map((group) => (
+                  <div key={group.kind} className="space-y-2">
+                    <div className="flex items-center justify-between px-1 pt-1">
+                      <p
+                        className={`text-[11px] font-bold uppercase tracking-[0.12em] ${
+                          group.kind === "income"
+                            ? "text-emerald-700"
+                            : "text-amber-800"
+                        }`}
                       >
-                        <p className="text-sm font-semibold text-ink">
-                          {boxTitle}
-                        </p>
-                        <p className="text-xs text-ink-soft">
-                          {head.rows.length} transaction
-                          {head.rows.length === 1 ? "" : "s"} ·{" "}
-                          {gbp(head.amountPence)}
-                          {formChoice === "unallocated" ? (
-                            <> · kept unallocated</>
-                          ) : formChoice === "sa105" ? (
-                            <> · UK property</>
-                          ) : (
-                            <> · self-employment</>
-                          )}
-                        </p>
-                      </button>
+                        {group.heading} · {group.items.length}
+                      </p>
+                      <span
+                        className={`mono text-xs font-semibold ${
+                          group.kind === "income"
+                            ? "text-emerald-700"
+                            : "text-amber-800"
+                        }`}
+                      >
+                        {gbp(
+                          group.items.reduce((s, h) => s + h.amountPence, 0),
+                        )}
+                      </span>
+                    </div>
+                    {group.items.map((head) => {
+                      const isIncome = group.kind === "income";
+                      const headKey = `${year.label}:AR${amendmentIndex}:${head.field}`;
+                      const headOpen = openHeads[headKey] ?? false;
+                      const suggestion = suggestionForHead(
+                        head.field,
+                        head.rows,
+                      );
+                      const formChoice = choiceFor(
+                        headKey,
+                        head.field,
+                        head.rows,
+                      );
+                      const target =
+                        formChoice === "unallocated"
+                          ? null
+                          : resolveAllocateTarget(formChoice, head.field);
+                      const boxTitle =
+                        target?.boxLabel ?? `Box ${head.box} · ${head.label}`;
+                      return (
+                        <div
+                          key={headKey}
+                          className={`rounded-lg border border-line border-l-4 ${
+                            isIncome
+                              ? "border-l-emerald-600 bg-emerald-50/30"
+                              : "border-l-amber-500 bg-amber-50/20"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+                            <button
+                              type="button"
+                              className="min-w-0 flex-1 text-left"
+                              onClick={() =>
+                                setOpenHeads((prev) => ({
+                                  ...prev,
+                                  [headKey]: !headOpen,
+                                }))
+                              }
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                                    isIncome
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : "bg-amber-100 text-amber-900"
+                                  }`}
+                                >
+                                  {isIncome ? "Income" : "Expense"}
+                                </span>
+                                <p className="text-sm font-semibold text-ink">
+                                  {boxTitle}
+                                </p>
+                              </div>
+                              <p className="mt-0.5 text-xs text-ink-soft">
+                                {head.rows.length} transaction
+                                {head.rows.length === 1 ? "" : "s"} ·{" "}
+                                {gbp(head.amountPence)}
+                                {formChoice === "unallocated" ? (
+                                  <> · kept unallocated</>
+                                ) : formChoice === "sa102" ? (
+                                  <> · employment</>
+                                ) : formChoice === "sa105" ? (
+                                  <> · UK property</>
+                                ) : (
+                                  <> · self-employment</>
+                                )}
+                              </p>
+                              {suggestion.reason ? (
+                                <p className="mt-1 inline-flex items-center rounded-full border border-sea/25 bg-sea/5 px-2.5 py-0.5 text-[11px] font-semibold text-sea">
+                                  {suggestion.reason}
+                                </p>
+                              ) : null}
+                            </button>
                       <label className="flex items-center gap-1 text-xs text-ink-soft">
                         <span className="sr-only">Allocate to form</span>
                         <select
@@ -787,7 +874,7 @@ export function SaBankTaxYearHeads({
                                     {row.dated}
                                   </span>{" "}
                                   <span className="text-ink">
-                                    {row.description}
+                                    {row.description.split("\x1f")[0].trim()}
                                   </span>
                                 </span>
                                 <span
@@ -807,6 +894,8 @@ export function SaBankTaxYearHeads({
                   </div>
                 );
               })}
+                  </div>
+                ))}
 
               {review.length > 0 ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2.5">

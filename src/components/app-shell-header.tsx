@@ -29,6 +29,7 @@ export function AppShellHeader({
   userEmail,
   canManageTeam,
   canViewLogs,
+  singleUser = false,
   platformAdmin = false,
   presentationDemo = false,
   unreadTasksCount = 0,
@@ -39,6 +40,8 @@ export function AppShellHeader({
   userEmail?: string | null;
   canManageTeam?: boolean;
   canViewLogs?: boolean;
+  /** Single-module individual filer — hide practice-only settings & Tasks. */
+  singleUser?: boolean;
   /** ADMIN_EMAIL — Sales demo + Admin under account menu only */
   platformAdmin?: boolean;
   /** Sales demo isolation active — show Exit */
@@ -55,15 +58,17 @@ export function AppShellHeader({
   const accountRef = useRef<HTMLDivElement>(null);
   const [pending, start] = useTransition();
 
-  const settingsItems: NavItem[] = [
-    { href: "/settings/letterhead", label: "Practice branding" },
-    { href: "/settings/channels", label: "Channels" },
-    { href: "/settings/password-protection", label: "Password protection" },
-    ...(canViewLogs ? [{ href: "/settings/logs", label: "Logs" }] : []),
-    ...(canManageTeam
-      ? [{ href: "/settings/team", label: "Team & roles" }]
-      : []),
-  ];
+  const settingsItems: NavItem[] = singleUser
+    ? []
+    : [
+        { href: "/settings/letterhead", label: "Practice branding" },
+        { href: "/settings/channels", label: "Channels" },
+        { href: "/settings/password-protection", label: "Password protection" },
+        ...(canViewLogs ? [{ href: "/settings/logs", label: "Logs" }] : []),
+        ...(canManageTeam
+          ? [{ href: "/settings/team", label: "Team & roles" }]
+          : []),
+      ];
 
   const initials = (userEmail ?? "U")
     .split("@")[0]
@@ -154,7 +159,7 @@ export function AppShellHeader({
         {/* Desktop nav */}
         <nav className="hidden flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-2 text-sm font-semibold text-ink-soft md:flex sm:gap-x-5">
           {serviceItems.length > 0 && (
-            <div className="relative" ref={servicesRef}>
+            <div className="relative" ref={servicesRef} data-tour="app-services">
               <button
                 type="button"
                 className="inline-flex items-center gap-1 text-ink-soft hover:text-ink"
@@ -230,20 +235,22 @@ export function AppShellHeader({
             </Link>
           ))}
 
-          <Link
-            href="/tasks"
-            className="relative inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-sea hover:text-sea"
-          >
-            <span>Tasks</span>
-            {unreadTasksCount > 0 ? (
-              <span
-                aria-label={`${unreadTasksCount} unread`}
-                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold text-white shadow-xs"
-              >
-                {unreadTasksCount > 99 ? "99+" : unreadTasksCount}
-              </span>
-            ) : null}
-          </Link>
+          {!singleUser ? (
+            <Link
+              href="/tasks"
+              className="relative inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-sea hover:text-sea"
+            >
+              <span>Tasks</span>
+              {unreadTasksCount > 0 ? (
+                <span
+                  aria-label={`${unreadTasksCount} unread`}
+                  className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold text-white shadow-xs"
+                >
+                  {unreadTasksCount > 99 ? "99+" : unreadTasksCount}
+                </span>
+              ) : null}
+            </Link>
+          ) : null}
 
           <RaiseTicketButton userEmail={userEmail} />
 
@@ -251,7 +258,7 @@ export function AppShellHeader({
             <span className="badge badge-muted">{accessBadge}</span>
           ) : null}
 
-          <div className="relative" ref={accountRef}>
+          <div className="relative" ref={accountRef} data-tour="app-account">
             <button
               type="button"
               className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line bg-sand text-xs font-bold text-ink hover:border-sea hover:text-sea"

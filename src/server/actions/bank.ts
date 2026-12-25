@@ -1447,6 +1447,7 @@ export async function deleteBankTransactions(input: {
 
   revalidatePath(`/clients`);
   revalidatePath(`/clients/${input.clientId}/bank`);
+  revalidatePath(`/clients/${input.clientId}/self-assessment`);
   revalidatePath(`/clients/${input.clientId}/accounts-pack`);
   revalidatePath(`/clients/${input.clientId}`);
   return { ok: true as const, removed };

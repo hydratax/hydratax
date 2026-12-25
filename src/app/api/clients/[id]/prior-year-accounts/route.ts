@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getOptionalSession } from "@/server/auth/session";
+import { requireApiSession } from "@/server/auth/api-session";
 import { getClient } from "@/server/actions/clients";
 import { appendAuditEvent } from "@/server/audit/log";
 import { saveAccountsComparatives } from "@/server/actions/accounts-comparatives";
@@ -19,10 +19,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const session = await getOptionalSession();
-    if (!session) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireApiSession();
+    if (!auth.ok) return auth.response;
+    const { session } = auth;
     if (session.role === "readonly") {
       return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
     }

@@ -12,7 +12,7 @@
 export type StorageItem = {
   name: string;
   kind: "cookie" | "localStorage" | "sessionStorage";
-  setBy: "us" | "supabase" | "stripe" | "browser";
+  setBy: "us" | "supabase" | "stripe" | "browser" | "google";
   purpose: string;
   duration: string;
   strictlyNecessary: boolean;
@@ -145,6 +145,42 @@ export const STORAGE_INVENTORY: StorageItem[] = [
     duration: "Per Stripe",
     strictlyNecessary: true,
     exemption: "Payment and fraud prevention for a purchase you requested (Stripe's own policy applies).",
+  },
+  {
+    name: "hydratax:cookie-consent:v1",
+    kind: "localStorage",
+    setBy: "us",
+    purpose: "Remembers whether you accepted or rejected analytics cookies.",
+    duration: "Until you clear browser storage",
+    strictlyNecessary: true,
+    exemption: "Stores only your consent choice so we can respect it; no tracking.",
+  },
+  {
+    name: "_ga and _ga_<container ID>",
+    kind: "cookie",
+    setBy: "google",
+    purpose: "Google Analytics: distinguishes visitors and sessions to show how the site is used.",
+    duration: "Up to 2 years",
+    strictlyNecessary: false,
+    exemption: "Not exempt. Only set after you click Accept all (PECR reg 6).",
+  },
+  {
+    name: "_gid",
+    kind: "cookie",
+    setBy: "google",
+    purpose: "Google Analytics: short-term visitor counting.",
+    duration: "24 hours",
+    strictlyNecessary: false,
+    exemption: "Not exempt. Only set after you click Accept all (PECR reg 6).",
+  },
+  {
+    name: "_gcl_au",
+    kind: "cookie",
+    setBy: "google",
+    purpose: "Google Ads conversion linker (only if Google Ads is configured).",
+    duration: "90 days",
+    strictlyNecessary: false,
+    exemption: "Not exempt. Only set after you click Accept all (PECR reg 6).",
   },
 ];
 

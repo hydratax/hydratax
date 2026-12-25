@@ -4,8 +4,6 @@ import { listSaSubmissions } from "@/server/actions/self-assessment";
 import {
   getSa100Draft,
   isSa100BlankStart,
-  listSa100Returns,
-  listSaFiledDocuments,
 } from "@/server/actions/sa100";
 import { listSaTaxpayers } from "@/server/actions/sa-taxpayers";
 import { listClientDocuments } from "@/server/actions/documents";
@@ -14,6 +12,7 @@ import { listCustomBankCategories } from "@/server/actions/custom-categories";
 import {
   getDirectorWorkspace,
   listPracticeDirectors,
+  loadPersonUnifiedSaRecords,
 } from "@/server/actions/sa-directors";
 import { SaFilingForm } from "@/components/forms/sa-filing-form";
 import { Sa100Wizard } from "@/components/forms/sa100-wizard";
@@ -115,12 +114,21 @@ export default async function SelfAssessmentPage({
   const selectedId = selected?.id ?? null;
 
   const saClientId = workspace?.person.homeClientId ?? clientId;
-  const [sa100Draft, sa100Returns, saFiledDocs, bankTxs, customCats, blankStart] =
+  const [directDraft, unifiedSa, bankTxs, customCats, blankStart] =
     selected
       ? await Promise.all([
           getSa100Draft(saClientId, activeYear, selected.id).catch(() => null),
-          listSa100Returns(saClientId, selected.id).catch(() => []),
-          listSaFiledDocuments(saClientId, selected.id).catch(() => []),
+          loadPersonUnifiedSaRecords({
+            personKey:
+              workspace?.person.key || normalizePersonName(selected.fullName),
+            fullName: selected.fullName,
+            primaryClientId: saClientId,
+            primaryTaxpayerId: selected.id,
+            linkedCompanyClientIds:
+              workspace?.person.companies.map((c) => c.clientId) ?? [clientId],
+            nino: selected.nino || client.nino,
+            utr: selected.utr || client.utr,
+          }),
           listBankTransactions(saClientId).catch(() => []),
           listCustomBankCategories().catch(() => []),
           isSa100BlankStart(saClientId, activeYear, selected.id).catch(
@@ -129,12 +137,19 @@ export default async function SelfAssessmentPage({
         ])
       : [
           null,
-          [] as Awaited<ReturnType<typeof listSa100Returns>>,
-          [] as Awaited<ReturnType<typeof listSaFiledDocuments>>,
+          { returns: [], filedDocs: [], linkedClientIds: [], knownTaxpayerIds: [] },
           [] as Awaited<ReturnType<typeof listBankTransactions>>,
           [] as Awaited<ReturnType<typeof listCustomBankCategories>>,
           false,
         ];
+  const sa100Returns = unifiedSa.returns;
+  const saFiledDocs = unifiedSa.filedDocs;
+  const sa100Draft =
+    directDraft ??
+    sa100Returns.find(
+      (r) => r.taxYear === activeYear && (Number(r.amendmentIndex) || 0) === 0,
+    ) ??
+    null;
 
   const accumulated =
     selected && (sa100Draft || !blankStart)
@@ -154,14 +169,18 @@ export default async function SelfAssessmentPage({
         (client.companiesHouse?.pscs?.length ?? 0) > 0),
   );
 
+  const isSingleUser = !(entitlements?.modules.includes("practice_desk") ?? false);
+
   return (
     <div className="space-y-8">
-      <ModuleAuthorisationButton
-        clientId={clientId}
-        service="mtd_it"
-        record={client.deskProfile?.agentAuthorisations?.mtd_it}
-        nino={client.nino}
-      />
+      {!isSingleUser ? (
+        <ModuleAuthorisationButton
+          clientId={clientId}
+          service="mtd_it"
+          record={client.deskProfile?.agentAuthorisations?.mtd_it}
+          nino={client.nino}
+        />
+      ) : null}
       {!matchedDirector ? (
         <div>
           <h1 className="display text-3xl text-ink md:text-4xl">
@@ -256,22 +275,24 @@ export default async function SelfAssessmentPage({
 
           {/* Identifiers on overview, or while filing if still incomplete. */}
           {!yearParam || !saIdentifiersComplete(selected) ? (
-            <SaPersonProfile
-              key={`${selected.id}-profile`}
-              clientId={saClientId}
-              taxpayer={selected}
-              lockedRole={
-                workspace
-                  ? roleFromCompanyLinks({
-                      directorOf: workspace.person.directorOf,
-                      shareholderOf: workspace.person.shareholderOf,
-                    })
-                  : undefined
-              }
-            />
+            <div data-tour="sa-person-profile">
+              <SaPersonProfile
+                key={`${selected.id}-profile`}
+                clientId={saClientId}
+                taxpayer={selected}
+                lockedRole={
+                  workspace
+                    ? roleFromCompanyLinks({
+                        directorOf: workspace.person.directorOf,
+                        shareholderOf: workspace.person.shareholderOf,
+                      })
+                    : undefined
+                }
+              />
+            </div>
           ) : null}
 
-          {!yearParam ? (
+          {!yearParam && !isSingleUser ? (
             workspace ? (
               <SaDirectorIncomeDesk
                 key={selected.id}
@@ -306,16 +327,19 @@ export default async function SelfAssessmentPage({
             )
           ) : null}
 
+          <div data-tour="sa-tax-years">
           <SaTaxYearWorkspace
             baseHref={yearHrefBase}
             activeYear={yearParam ? activeYear : null}
             returns={sa100Returns.map((r) => ({
               id: r.id,
+              clientId: r.clientId,
               taxYear: r.taxYear,
               status: r.status,
               locked: r.locked,
               amendmentIndex: r.amendmentIndex,
               hmrcCorrelationId: r.hmrcCorrelationId,
+              submittedAt: r.submittedAt,
             }))}
             filedDocs={saFiledDocs}
             clientId={saClientId}
@@ -341,6 +365,7 @@ export default async function SelfAssessmentPage({
                 taxpayerId={selected.id}
                 companyName={isLimited ? client.name : null}
                 taxYear={activeYear}
+                bankUploadHref={`${yearHrefBase}#sa-bank-upload`}
                 initialReturnId={sa100Draft?.id ?? null}
                 initial={{
                   ...(sa100Draft
@@ -382,10 +407,12 @@ export default async function SelfAssessmentPage({
               </div>
             )}
           </SaTaxYearWorkspace>
+          </div>
 
           {/* Hide books / MTD while the SA100 for a chosen tax year is open. */}
           {!yearParam ? (
             <>
+              <div id="sa-bank-upload" data-tour="sa-bank-upload" className="scroll-mt-24">
               <SaPersonalBooks
                 clientId={saClientId}
                 taxpayerId={selected.id}
@@ -430,6 +457,7 @@ export default async function SelfAssessmentPage({
                   label: c.label,
                 }))}
               />
+              </div>
 
               {!isLimited ? (
                 <section className="grid gap-6 lg:grid-cols-2">

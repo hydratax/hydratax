@@ -5,6 +5,7 @@ export type ModuleAccess =
   | "corporation_tax"
   | "invoices"
   | "self_assessment"
+  | "performance"
   | "admin";
 
 export const MODULE_ACCESS_OPTIONS: {
@@ -43,6 +44,11 @@ export const MODULE_ACCESS_OPTIONS: {
     blurb: "SA100 / personal tax for every client — no VAT, CT or payroll.",
   },
   {
+    value: "performance",
+    label: "Performance & Live View",
+    blurb: "3D practice live view, efficiency metrics and member performance reports.",
+  },
+  {
     value: "admin",
     label: "Admin",
     blurb: "Tasks & internal team chat only — allocate tasks to team members, no tax filings.",
@@ -61,6 +67,7 @@ export type AppModule =
   | "communications"
   | "bank"
   | "invoices"
+  | "performance"
   | "team"
   | "admin"
   | "clients";
@@ -76,6 +83,7 @@ const FULL: AppModule[] = [
   "tasks",
   "bank",
   "invoices",
+  "performance",
   "communications",
   "team",
   "admin",
@@ -117,6 +125,7 @@ const BY_ACCESS: Record<ModuleAccess, AppModule[]> = {
     "communications",
     "clients",
   ],
+  performance: ["overview", "performance"],
   admin: ["overview", "tasks", "communications"],
 };
 
@@ -150,6 +159,7 @@ const SHORT_MODULE_LABEL: Record<ModuleAccess, string> = {
   corporation_tax: "Corporation Tax",
   invoices: "Invoices",
   self_assessment: "Self Assessment",
+  performance: "Performance",
   admin: "Admin",
 };
 

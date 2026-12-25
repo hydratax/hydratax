@@ -1,137 +1,293 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 const SERVICES = [
   {
-    id: "vat",
-    title: "MTD VAT",
-    tagline: "Obligations → boxes → submit",
+    id: "sa",
+    badge: "Self Assessment",
+    title: "Self Assessment (SA100)",
+    tagline: "Personal tax returns in minutes",
     summary:
-      "Draft returns from the client ledger, review the nine boxes, and file with mandatory fraud-prevention headers.",
+      "Upload bank statements or scan a P60 or P45, review your live SA302 calculation, and file directly with HMRC.",
     points: [
-      "Auto-map income & expenses to VAT boxes",
-      "Isolated HMRC endpoint configuration",
-      "Acceptance receipts in the audit trail",
+      "SA100, SA102, SA103 & SA105 included",
+      "Automatic P60 & P45 PDF scanner",
+      "Live SA302 tax & payments on account",
     ],
+    metricLabel: "2025–26 filing",
+    metricValue: "Direct HMRC submit",
   },
   {
     id: "ct600",
-    title: "Corporation Tax",
-    tagline: "CT600 without the panic",
+    badge: "Corporation Tax",
+    title: "Corporation Tax (CT600)",
+    tagline: "Year-end accounts & CT600 together",
     summary:
-      "Capture P&L and balance sheet in pence, build CT Online XML, and submit with a clear acceptance state.",
+      "Prepare FRS 105 micro-entity accounts, calculate 19% / 25% marginal relief automatically, and file from one desk.",
     points: [
-      "Micro-entity friendly data entry",
-      "Taxable profit computed in integer pence",
-      "Correlation ID stored for the file",
+      "Automatic HMRC small & marginal relief",
+      "Balanced FRS 105 P&L and balance sheet",
+      "HMRC CT600 & Companies House iXBRL",
     ],
+    metricLabel: "Accounts standard",
+    metricValue: "FRS 105 & 102 1A",
+  },
+  {
+    id: "vat",
+    badge: "MTD VAT",
+    title: "Making Tax Digital VAT",
+    tagline: "Books to nine VAT boxes, cleanly",
+    summary:
+      "Pull figures straight from reconciled bank books, review all nine VAT boxes, and submit quarterly returns to HMRC.",
+    points: [
+      "Auto-maps income & expenses to VAT boxes",
+      "Clear obligation & deadline tracking",
+      "Timestamped HMRC submission receipts",
+    ],
+    metricLabel: "Quarterly returns",
+    metricValue: "HMRC MTD ready",
   },
   {
     id: "paye",
-    title: "PAYE / RTI",
+    badge: "PAYE / RTI",
+    title: "PAYE Payroll & RTI",
     tagline: "Payroll that files on payday",
     summary:
-      "Run monthly pay, calculate PAYE & NI in pence, and push FPS — plus EPS when there’s nothing to pay.",
+      "Run monthly or weekly payroll, generate payslips and P32 summaries, and submit FPS and EPS directly to HMRC.",
     points: [
-      "Employee records per client employer",
-      "FPS on every payday",
-      "EPS for no-payment periods",
+      "Payslips, P60, P45 & BACS files",
+      "Workplace pension & auto-enrolment",
+      "FPS on payday plus EPS when nil",
     ],
-  },
-  {
-    id: "sa",
-    title: "Self Assessment",
-    tagline: "Sole trader MTD updates",
-    summary:
-      "Quarterly digital records from the same books — validated before they ever hit the HMRC gateway.",
-    points: [
-      "Turnover & expenses from the ledger",
-      "Zod-checked statutory payloads",
-      "HMRC ITSA submit with fraud headers",
-    ],
+    metricLabel: "Employer filings",
+    metricValue: "FPS & EPS direct",
   },
 ] as const;
 
 export function ServiceCards() {
-  const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const current = SERVICES[active];
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [maxShift, setMaxShift] = useState(0);
+  const [isDesktop, setIsDesktop] = useState(false);
 
   useEffect(() => {
-    if (paused) return;
-    const id = window.setInterval(() => {
-      setActive((i) => (i + 1) % SERVICES.length);
-    }, 5000);
-    return () => window.clearInterval(id);
-  }, [paused]);
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const updateMode = () => setIsDesktop(mq.matches);
+    updateMode();
+    mq.addEventListener("change", updateMode);
+    return () => mq.removeEventListener("change", updateMode);
+  }, []);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+
+    function measure() {
+      const track = trackRef.current;
+      const vp = viewportRef.current;
+      if (!track || !vp) return;
+      setMaxShift(Math.max(0, track.scrollWidth - vp.clientWidth));
+    }
+
+    function onScroll() {
+      const section = sectionRef.current;
+      if (!section) return;
+      const rect = section.getBoundingClientRect();
+      const scrollable = section.offsetHeight - window.innerHeight;
+      if (scrollable <= 0) {
+        setProgress(0);
+        return;
+      }
+      const raw = -rect.top / scrollable;
+      setProgress(Math.max(0, Math.min(1, raw)));
+    }
+
+    measure();
+    onScroll();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [isDesktop]);
+
+  const activeIndex = Math.min(
+    SERVICES.length - 1,
+    Math.round(progress * (SERVICES.length - 1)),
+  );
+
+  function jumpToCard(idx: number) {
+    const section = sectionRef.current;
+    if (!section || !isDesktop) return;
+    const scrollable = section.offsetHeight - window.innerHeight;
+    const targetTop =
+      section.offsetTop + (idx / (SERVICES.length - 1)) * scrollable;
+    window.scrollTo({ top: targetTop, behavior: "smooth" });
+  }
 
   return (
     <section
+      ref={sectionRef}
       id="services"
-      className="mx-auto max-w-6xl px-4 py-16 md:px-6 md:py-20"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      data-tour="services-section"
+      style={{
+        backgroundColor: "#ffffff",
+        ...(isDesktop ? { height: "215vh" } : {}),
+      }}
+      className="relative"
     >
-      <div className="max-w-2xl">
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
-          Filing services
-        </p>
-        <h2 className="display mt-2 text-3xl text-ink md:text-5xl">
-          Four filings. One practice desk.
-        </h2>
-        <p className="mt-3 text-ink-soft">
-          Everything your firm files with HMRC — hover to pause, click to focus
-          a service.
-        </p>
-      </div>
+      <div
+        style={
+          isDesktop
+            ? { position: "sticky", top: "4.5rem" }
+            : undefined
+        }
+        className="mx-auto max-w-6xl px-4 py-14 md:px-6 lg:py-16"
+      >
+        {/* Sticky header row */}
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-xl">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-sea">
+              Filing services
+            </p>
+            <h2 className="display mt-2 text-3xl text-ink md:text-5xl">
+              Four filings. One practice desk.
+            </h2>
+            <p className="mt-2.5 text-sm text-ink-soft md:text-base">
+              Scroll to glide through every UK HMRC filing built into HydraTax.
+            </p>
+          </div>
 
-      <div className="gloss-track mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {SERVICES.map((service, i) => {
-          const selected = i === active;
-          return (
-            <button
-              key={service.id}
-              type="button"
-              onClick={() => setActive(i)}
-              className={`gloss-card relative overflow-hidden rounded-xl border p-5 text-left transition duration-300 ${
-                selected
-                  ? "border-sea shadow-[0_22px_50px_-28px_rgba(15,118,110,0.65)] ring-1 ring-sea/40"
-                  : "border-line bg-white/70 hover:-translate-y-1"
-              }`}
-            >
-              <div className="gloss-shine" aria-hidden />
-              <p className="mono text-xs font-semibold uppercase tracking-wide text-sea">
-                {service.id}
-              </p>
-              <h3 className="display mt-2 text-2xl text-ink">{service.title}</h3>
-              <p className="mt-1 text-sm font-medium text-ink-soft">
-                {service.tagline}
-              </p>
-              <p className="mt-3 text-sm leading-relaxed text-ink-soft/90">
-                {service.summary}
-              </p>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="gloss-card panel mt-6 flex flex-col gap-4 p-6 md:flex-row md:items-center md:justify-between">
-        <div key={current.id} className="animate-slide-swap">
-          <p className="display text-2xl text-ink">{current.title} in practice</p>
-          <ul className="mt-3 space-y-1.5 text-sm text-ink-soft">
-            {current.points.map((p) => (
-              <li key={p} className="flex gap-2">
-                <span className="text-sea">✓</span>
-                <span>{p}</span>
-              </li>
-            ))}
-          </ul>
+          {/* Interactive jump pills + scroll progress */}
+          <div className="flex flex-col items-start gap-2.5 lg:items-end">
+            <div className="flex flex-wrap gap-1.5">
+              {SERVICES.map((s, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => jumpToCard(idx)}
+                    style={
+                      isActive
+                        ? { backgroundColor: "#0f766e", color: "#ffffff" }
+                        : { backgroundColor: "#ffffff", color: "#475569" }
+                    }
+                    className="rounded-full border border-line px-3.5 py-1 text-xs font-semibold shadow-sm transition"
+                  >
+                    {s.badge}
+                  </button>
+                );
+              })}
+            </div>
+            {isDesktop ? (
+              <div
+                style={{ backgroundColor: "#dbe7e5", width: "220px" }}
+                className="h-1.5 overflow-hidden rounded-full"
+              >
+                <div
+                  style={{
+                    width: `${Math.max(12, progress * 100)}%`,
+                    backgroundColor: "#0f766e",
+                  }}
+                  className="h-full rounded-full transition-[width] duration-75"
+                />
+              </div>
+            ) : null}
+          </div>
         </div>
-        <Link href="/pricing" className="btn btn-primary shrink-0">
-          See {current.title} pricing
-        </Link>
+
+        {/* Horizontal scroll-linked glossy track (no horizontal scrollbar) */}
+        <div
+          ref={viewportRef}
+          style={{
+            overflowX: isDesktop ? "hidden" : "auto",
+            overflowY: "visible",
+            scrollbarWidth: "none",
+          }}
+          className="mt-9 pb-2"
+        >
+          <div
+            ref={trackRef}
+            style={
+              isDesktop
+                ? {
+                    transform: `translate3d(-${progress * maxShift}px, 0, 0)`,
+                    willChange: "transform",
+                  }
+                : undefined
+            }
+            className="flex gap-5"
+          >
+            {SERVICES.map((service, idx) => {
+              const isActive = idx === activeIndex;
+              return (
+                <article
+                  key={service.id}
+                  style={{
+                    minWidth: isDesktop ? "420px" : "min(300px, 84vw)",
+                    maxWidth: isDesktop ? "420px" : "86vw",
+                    backgroundColor: "#ffffff",
+                  }}
+                  className={`gloss-card relative flex flex-col justify-between overflow-hidden rounded-3xl border p-6 transition duration-300 ${
+                    isActive
+                      ? "border-sea/60 shadow-[0_24px_60px_-24px_rgba(15,118,110,0.38)] ring-1 ring-sea/30"
+                      : "border-line shadow-[0_14px_34px_-24px_rgba(15,23,42,0.22)]"
+                  }`}
+                >
+                  <div className="gloss-shine" aria-hidden />
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full bg-sea/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sea">
+                        0{idx + 1} · {service.badge}
+                      </span>
+                      <span className="text-xs font-semibold text-ink-soft">
+                        {service.metricValue}
+                      </span>
+                    </div>
+
+                    <h3 className="display mt-4 text-2xl text-ink">
+                      {service.title}
+                    </h3>
+                    <p className="mt-1 text-sm font-semibold text-sea">
+                      {service.tagline}
+                    </p>
+                    <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+                      {service.summary}
+                    </p>
+
+                    <ul className="mt-5 space-y-2 border-t border-line/80 pt-4 text-xs text-ink">
+                      {service.points.map((point) => (
+                        <li key={point} className="flex items-start gap-2">
+                          <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-bold text-emerald-800">
+                            ✓
+                          </span>
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-6 flex items-center justify-between border-t border-line/80 pt-4">
+                    <span className="text-[11px] font-medium text-ink-soft">
+                      {service.metricLabel}
+                    </span>
+                    <Link
+                      href="/pricing"
+                      className="text-xs font-bold text-sea hover:underline"
+                    >
+                      See pricing →
+                    </Link>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </section>
   );

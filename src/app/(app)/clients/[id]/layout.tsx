@@ -18,14 +18,17 @@ export default async function ClientWorkspaceLayout({
     getPracticeEntitlements().catch(() => null),
   ]);
 
+  const isSingleUser = !(entitlements?.modules.includes("practice_desk") ?? false);
+
   return (
     <div>
-      <ClientWorkspaceHeader client={client} />
+      <ClientWorkspaceHeader client={client} singleUser={isSingleUser} />
       <ClientTabs
         clientSlug={slug}
         moduleAccesses={session.moduleAccesses}
         clientType={client.type}
         unlockedPlanModules={entitlements?.modules ?? []}
+        singleUser={isSingleUser}
       />
       {children}
     </div>

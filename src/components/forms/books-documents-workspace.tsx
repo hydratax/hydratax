@@ -266,11 +266,14 @@ export function BooksDocumentsWorkspace({
   clientId,
   clientSlug,
   documents,
+  desks,
 }: {
   clientId: string;
   clientSlug: string;
   documents: ClientDoc[];
+  desks?: BooksDesk[];
 }) {
+  const visibleDesks = desks && desks.length > 0 ? desks : BOOKS_DESKS;
   const router = useRouter();
   const [, start] = useTransition();
   const [dragOverDesk, setDragOverDesk] = useState<BooksDesk | null>(null);
@@ -361,19 +364,31 @@ export function BooksDocumentsWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, clipboard, focusDesk, documents, clientId]);
 
-  const clipHint = clipboard
-    ? `Copied “${clipboard.filename}” — click a card and Ctrl+V to paste`
-    : "Select a file · Ctrl+C copy · Ctrl+V paste · drag to move · Ctrl-drag to copy";
+  const clipHint =
+    visibleDesks.length <= 1
+      ? null
+      : clipboard
+        ? `Copied “${clipboard.filename}” — click a card and Ctrl+V to paste`
+        : "Select a file · Ctrl+C copy · Ctrl+V paste · drag to move · Ctrl-drag to copy";
+
+  const gridColsClass =
+    visibleDesks.length === 1
+      ? "max-w-xl"
+      : visibleDesks.length === 2
+        ? "grid gap-4 lg:grid-cols-2"
+        : "grid gap-4 lg:grid-cols-3";
 
   return (
     <div className="space-y-4">
       <div>
         <h1 className="display text-3xl text-ink md:text-4xl">Bank</h1>
-        <p className="mt-1 text-sm text-ink-soft">{clipHint}</p>
+        {clipHint ? (
+          <p className="mt-1 text-sm text-ink-soft">{clipHint}</p>
+        ) : null}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {BOOKS_DESKS.map((desk) => (
+      <div className={gridColsClass}>
+        {visibleDesks.map((desk) => (
           <div
             key={desk}
             onFocusCapture={() => setFocusDesk(desk)}

@@ -101,8 +101,7 @@ export async function GET(
   });
 
   if (!tokenRes.ok) {
-    const detail = (await tokenRes.text()).slice(0, 200);
-    console.error("[mailbox-oauth] token exchange failed", raw, detail);
+    console.error("[mailbox-oauth] token exchange failed", raw, tokenRes.status);
     return NextResponse.redirect(
       `${appUrl}/settings/channels?mailbox=error&reason=token`,
     );

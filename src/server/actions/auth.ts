@@ -322,6 +322,21 @@ export async function signUpWithSupabase(
           start_trial: data.startTrial ? "1" : "0",
           signup_cta: data.cta?.trim() || "",
           signup_next: continueTo,
+          hydra_signup_module:
+            continueTo.includes("self-assessment") ||
+            continueTo.includes("desk=sa")
+              ? "self-assessment"
+              : continueTo.includes("vat")
+                ? "vat"
+                : continueTo.includes("ct600")
+                  ? "ct600"
+                  : continueTo.includes("payroll")
+                    ? "payroll"
+                    : continueTo.includes("secretarial")
+                      ? "company-secretarial"
+                      : data.orgType === "practice"
+                        ? "practice"
+                        : "self-assessment",
         },
         emailRedirectTo: `${appUrl}/auth/callback?next=${encodeURIComponent(continueTo)}`,
       },

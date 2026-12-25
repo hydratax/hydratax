@@ -8,6 +8,7 @@ import { deleteSa100Draft } from "@/server/actions/sa100";
 import type { Sa100Stored } from "@/server/actions/sa100";
 import { messageFromUnknown } from "@/lib/action-error";
 import { FormErrorBanner } from "@/components/forms/form-error-banner";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 function money(pence: number) {
   return new Intl.NumberFormat("en-GB", {
@@ -52,6 +53,10 @@ export function SaReturnsPanel({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [confirmDeleteDraft, setConfirmDeleteDraft] = useState<{
+    taxYear: string;
+    taxpayerId?: string | null;
+  } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const drafts = returns.filter((r) => r.status === "draft");
@@ -91,30 +96,12 @@ export function SaReturnsPanel({
                     type="button"
                     className="btn btn-secondary text-sm text-danger"
                     disabled={pending}
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          `Delete the ${r.taxYear} draft? This cannot be undone.`,
-                        )
-                      ) {
-                        return;
-                      }
-                      setErr(null);
-                      start(async () => {
-                        try {
-                          await deleteSa100Draft({
-                            clientId,
-                            taxYear: r.taxYear,
-                            taxpayerId: taxpayerId ?? r.taxpayerId,
-                          });
-                          router.refresh();
-                        } catch (e) {
-                          setErr(
-                            messageFromUnknown(e, "Could not delete draft"),
-                          );
-                        }
-                      });
-                    }}
+                    onClick={() =>
+                      setConfirmDeleteDraft({
+                        taxYear: r.taxYear,
+                        taxpayerId: taxpayerId ?? r.taxpayerId,
+                      })
+                    }
                   >
                     Delete
                   </button>
@@ -165,6 +152,38 @@ export function SaReturnsPanel({
           </ul>
         </section>
       ) : null}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteDraft)}
+        title="Delete draft return"
+        message={
+          confirmDeleteDraft
+            ? `Delete the ${confirmDeleteDraft.taxYear} draft? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete draft"
+        destructive
+        busy={pending}
+        onCancel={() => setConfirmDeleteDraft(null)}
+        onConfirm={() => {
+          if (!confirmDeleteDraft) return;
+          const target = confirmDeleteDraft;
+          setErr(null);
+          start(async () => {
+            try {
+              await deleteSa100Draft({
+                clientId,
+                taxYear: target.taxYear,
+                taxpayerId: target.taxpayerId ?? undefined,
+              });
+              setConfirmDeleteDraft(null);
+              router.refresh();
+            } catch (e) {
+              setConfirmDeleteDraft(null);
+              setErr(messageFromUnknown(e, "Could not delete draft"));
+            }
+          });
+        }}
+      />
     </div>
   );
 }

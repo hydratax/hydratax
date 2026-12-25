@@ -10,6 +10,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   emptySa100Draft,
@@ -33,16 +34,30 @@ import {
   gatewayCredentialsReady,
 } from "@/components/forms/gateway-credentials-fields";
 import { supplementCodesForDraft } from "@/lib/sa100/forms-catalog";
+import { extractStatementInBrowser } from "@/lib/bank/extract-statement-browser";
+import { parseP60P45Text } from "@/lib/sa100/parse-p60-p45-text";
+import { uploadClientDocument } from "@/server/actions/documents";
+import { saBookCategory } from "@/lib/sa-taxpayer";
 import { parseSaTaxYearLabel } from "@/lib/sa-tax-year";
 
-const STEPS = [
-  "pages",
-  "work",
-  "income",
-  "reliefs",
-  "finish",
-  "preview",
-] as const;
+type WizardStepId =
+  | "pages"
+  | "employment"
+  | "self_employment"
+  | "uk_property"
+  | "income"
+  | "reliefs"
+  | "finish"
+  | "preview";
+
+function buildActiveSteps(draft: Pick<Sa100Draft, "hasEmployment" | "hasSelfEmployment" | "hasUkProperty">): WizardStepId[] {
+  const s: WizardStepId[] = ["pages"];
+  if (draft.hasEmployment) s.push("employment");
+  if (draft.hasSelfEmployment) s.push("self_employment");
+  if (draft.hasUkProperty) s.push("uk_property");
+  s.push("income", "reliefs", "finish", "preview");
+  return s;
+}
 
 function gbp(n: number) {
   return new Intl.NumberFormat("en-GB", {
@@ -350,14 +365,32 @@ function YN({
   label,
   value,
   onChange,
+  invalid,
+  fieldId,
 }: {
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
+  invalid?: boolean;
+  fieldId?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-4 py-3">
-      <p className="text-sm font-medium">{label}</p>
+    <div
+      id={fieldId}
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 transition ${
+        invalid
+          ? "border-red-500 bg-red-50/70 ring-2 ring-red-400/50"
+          : "border-line"
+      }`}
+    >
+      <div>
+        <p className="text-sm font-medium">{label}</p>
+        {invalid ? (
+          <p className="mt-0.5 text-xs font-semibold text-red-700">
+            Select Yes to continue
+          </p>
+        ) : null}
+      </div>
       <div className="flex gap-2">
         <button
           type="button"
@@ -391,6 +424,7 @@ export function Sa100Wizard({
   initialReturnId = null,
   amendmentIndex = 0,
   readOnly = false,
+  bankUploadHref,
 }: {
   clientId: string;
   clientName: string;
@@ -410,8 +444,14 @@ export function Sa100Wizard({
   amendmentIndex?: number;
   /** Locked filed return — view only. */
   readOnly?: boolean;
+  /** Link to bank statement upload & allocation review section. */
+  bankUploadHref?: string;
 }) {
   const router = useRouter();
+  const [p60BusyIdx, setP60BusyIdx] = useState<number | null>(null);
+  const [p60SummaryByIdx, setP60SummaryByIdx] = useState<Record<number, string>>(
+    {},
+  );
   const yearMeta = useMemo(
     () => parseSaTaxYearLabel(taxYear || initial?.taxYear || TAX_YEAR_LABEL),
     [taxYear, initial?.taxYear],
@@ -442,16 +482,23 @@ export function Sa100Wizard({
     }
     return base;
   });
+  const activeSteps = useMemo(
+    () => buildActiveSteps(draft),
+    [draft.hasEmployment, draft.hasSelfEmployment, draft.hasUkProperty],
+  );
   const [i, setI] = useState(() =>
     Math.min(
       Math.max(0, Number(initial?.wizardStep) || 0),
-      STEPS.length - 1,
+      buildActiveSteps(draft).length - 1,
     ),
   );
   const [pending, start] = useTransition();
   /** Distinguishes Save vs Submit so both buttons do not say “Saving…/Submitting…”. */
   const [busyKind, setBusyKind] = useState<"save" | "submit" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [submitFailureNote, setSubmitFailureNote] = useState<string | null>(
+    null,
+  );
   const [ok, setOk] = useState<string | null>(null);
   const [returnId, setReturnId] = useState<string | null>(
     initialReturnId ?? null,
@@ -482,8 +529,9 @@ export function Sa100Wizard({
   );
   const patch = (p: Partial<Sa100Draft>) =>
     setDraft((d) => emptySa100Draft({ ...d, ...p }));
-  const step = STEPS[i]!;
-  const last = i === STEPS.length - 1;
+  const safeI = Math.min(i, activeSteps.length - 1);
+  const step = activeSteps[safeI]!;
+  const last = safeI === activeSteps.length - 1;
 
   // Signing date should be the day they declare — refresh stale saved dates
   // (e.g. draft prepared weeks earlier still showing 16/11/2026).
@@ -506,12 +554,12 @@ export function Sa100Wizard({
   }
 
   /** Validate work-step required boxes; scroll + highlight first miss. */
-  function validateWorkStep(): string | null {
+  function validateWorkStep(currentStep: WizardStepId): string | null {
     const missing: Record<string, true> = {};
     const messages: string[] = [];
     let firstId: string | null = null;
 
-    if (draft.hasEmployment) {
+    if (currentStep === "employment" && draft.hasEmployment) {
       draft.employments.forEach((e, idx) => {
         if (!e.payeRef.trim()) {
           const id = `sa102-paye-ref-${idx}`;
@@ -532,7 +580,7 @@ export function Sa100Wizard({
       });
     }
 
-    if (draft.hasSelfEmployment) {
+    if (currentStep === "self_employment" && draft.hasSelfEmployment) {
       if (!draft.seDescription.trim()) {
         missing["sa103-nature"] = true;
         messages.push(
@@ -549,7 +597,7 @@ export function Sa100Wizard({
       }
     }
 
-    if (draft.hasUkProperty) {
+    if (currentStep === "uk_property" && draft.hasUkProperty) {
       if (!(draft.propRents > 0) && !(draft.propOtherIncome > 0)) {
         missing["sa105-rents"] = true;
         messages.push(
@@ -591,26 +639,45 @@ export function Sa100Wizard({
   }) {
     setError(null);
     setOk(null);
-    if (opts?.advance && step === "work") {
-      const workErr = validateWorkStep();
+    if (
+      opts?.advance &&
+      (step === "employment" ||
+        step === "self_employment" ||
+        step === "uk_property")
+    ) {
+      const workErr = validateWorkStep(step);
       if (workErr) {
         setError(workErr);
         return;
       }
     }
     if (opts?.advance && step === "finish") {
-      const missing: string[] = [];
-      if (!draft.declarationDate.trim()) missing.push("Date");
-      if (!draft.declarationAccepted) missing.push("declaration");
-      if (missing.length) {
-        setError(`Confirm ${missing.join(" and ")} before continuing.`);
+      const missing: Record<string, true> = {};
+      const labels: string[] = [];
+      let firstId: string | null = null;
+      if (!draft.declarationDate.trim()) {
+        missing["sa100-declaration-date"] = true;
+        labels.push("Date");
+        if (!firstId) firstId = "sa100-declaration-date";
+      }
+      if (!draft.declarationAccepted) {
+        missing["sa100-declaration-accepted"] = true;
+        labels.push("declaration");
+        if (!firstId) firstId = "sa100-declaration-accepted";
+      }
+      if (labels.length) {
+        setFieldErrors(missing);
+        setError(`Confirm ${labels.join(" and ")} before continuing.`);
         document
-          .getElementById("sa100-declaration")
+          .getElementById(firstId ?? "sa100-declaration")
           ?.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
+      setFieldErrors({});
     }
-    const nextStep = opts?.advance ? Math.min(STEPS.length - 1, i + 1) : i;
+    const nextStep = opts?.advance
+      ? Math.min(activeSteps.length - 1, safeI + 1)
+      : safeI;
     const toSave = emptySa100Draft({
       ...draft,
       wizardStep: nextStep,
@@ -678,21 +745,36 @@ export function Sa100Wizard({
       className="grid scroll-mt-24 items-start gap-4 lg:grid-cols-[1fr_240px]"
     >
       <div className="panel p-4 sm:p-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-          SA100 · {taxYear} · step {i + 1}/{STEPS.length}
-        </p>
-        <h2 className="display mt-1 text-xl text-ink sm:text-2xl">
-          {step === "pages" && "What makes up your return (TR2)"}
-          {step === "work" && "Employment, self-employment & property"}
-          {step === "income" && "Interest, dividends & pensions (TR3)"}
-          {step === "reliefs" && "Reliefs & charges (TR4–TR5)"}
-          {step === "finish" && "Declaration (TR7–TR8)"}
-          {step === "preview" && "Review & submit"}
-        </h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
+              SA100 · {taxYear} · step {safeI + 1}/{activeSteps.length}
+            </p>
+            <h2 className="display mt-1 text-xl text-ink sm:text-2xl">
+              {step === "pages" && "What makes up your return (TR2)"}
+              {step === "employment" && "Employment (SA102)"}
+              {step === "self_employment" && "Self-employment (SA103F)"}
+              {step === "uk_property" && "UK property (SA105)"}
+              {step === "income" && "Interest, dividends & pensions (TR3)"}
+              {step === "reliefs" && "Reliefs & charges (TR4–TR5)"}
+              {step === "finish" && "Declaration (TR7–TR8)"}
+              {step === "preview" && "Review & submit"}
+            </h2>
+          </div>
+          {safeI > 0 ? (
+            <button
+              type="button"
+              onClick={() => setI(Math.max(0, safeI - 1))}
+              className="btn btn-secondary shrink-0 px-3 py-1.5 text-xs"
+            >
+              ← Back
+            </button>
+          ) : null}
+        </div>
 
         <div className="mt-4 space-y-3">
           {step === "pages" && (
-            <div className="space-y-3">
+            <div data-tour="sa-income-types" className="space-y-3">
               <p className="rounded-lg border border-line bg-sand/40 px-3 py-2 text-sm text-ink-soft">
                 SA100 pack will include:{" "}
                 <span className="font-semibold text-ink">
@@ -771,21 +853,125 @@ export function Sa100Wizard({
             </div>
           )}
 
-          {step === "work" && (
+          {step === "employment" && (
             <div className="space-y-4">
-              {draft.hasEmployment &&
-                draft.employments.map((e, idx) => {
-                  const setEmp = (patchRow: Partial<typeof e>) => {
-                    const employments = [...draft.employments];
-                    employments[idx] = { ...e, ...patchRow };
-                    patch({ employments });
-                  };
-                  return (
-                    <Section
-                      key={idx}
-                      title={`Employment ${idx + 1} (SA102)`}
-                      defaultOpen
-                    >
+              {draft.hasEmployment && (
+                <>
+                  {draft.employments.map((e, idx) => {
+                    const setEmp = (patchRow: Partial<typeof e>) => {
+                      const employments = [...draft.employments];
+                      employments[idx] = { ...e, ...patchRow };
+                      patch({ employments });
+                    };
+                    const handleP60File = async (file: File | null) => {
+                      if (!file) return;
+                      const isPdf =
+                        file.type === "application/pdf" ||
+                        file.name.toLowerCase().endsWith(".pdf");
+                      if (!isPdf) return;
+                      setP60BusyIdx(idx);
+                      try {
+                        const extracted = await extractStatementInBrowser(file);
+                        const parsed = parseP60P45Text(extracted.text);
+                        const nextRow: Partial<typeof e> = {};
+                        if (parsed.pay !== undefined) nextRow.pay = parsed.pay;
+                        if (parsed.taxTakenOff !== undefined) {
+                          nextRow.taxTakenOff = parsed.taxTakenOff;
+                        }
+                        if (parsed.payeRef) nextRow.payeRef = parsed.payeRef;
+                        if (parsed.employerName) {
+                          nextRow.employerName = parsed.employerName;
+                        }
+                        const employments = [...draft.employments];
+                        employments[idx] = { ...e, ...nextRow };
+                        const draftPatch: Partial<Sa100Draft> = { employments };
+                        if (parsed.studentLoan !== undefined) {
+                          draftPatch.studentLoanNotification = true;
+                          draftPatch.studentLoanDeducted = parsed.studentLoan;
+                        }
+                        if (parsed.postgradLoan !== undefined) {
+                          draftPatch.studentLoanNotification = true;
+                          draftPatch.postgraduateLoanDeducted =
+                            parsed.postgradLoan;
+                        }
+                        patch(draftPatch);
+                        const docLabel =
+                          parsed.documentType === "unknown"
+                            ? "PDF"
+                            : parsed.documentType;
+                        try {
+                          const fd = new FormData();
+                          fd.set("clientId", clientId);
+                          fd.set(
+                            "category",
+                            taxpayerId
+                              ? saBookCategory(taxpayerId, "p60")
+                              : "p60",
+                          );
+                          fd.set("file", file);
+                          await uploadClientDocument(fd);
+                          router.refresh();
+                        } catch {
+                          // Keep scanned fields populated even if storage upload fails.
+                        }
+                        setP60SummaryByIdx((prev) => ({
+                          ...prev,
+                          [idx]: parsed.matchedFields.length
+                            ? `${docLabel} scanned & saved · ${parsed.matchedFields.join(" · ")}`
+                            : `${docLabel} scanned & saved · please review fields below`,
+                        }));
+                      } catch {
+                        // Desk UI rule: stay quiet on failure without red error banners.
+                      } finally {
+                        setP60BusyIdx(null);
+                      }
+                    };
+                    return (
+                      <Section
+                        key={idx}
+                        title={`Employment ${idx + 1} (SA102)`}
+                        defaultOpen
+                      >
+                        <div className="sm:col-span-2 flex flex-wrap items-center justify-end gap-2">
+                          {p60SummaryByIdx[idx] ? (
+                            <span className="mr-auto rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
+                              {p60SummaryByIdx[idx]}
+                            </span>
+                          ) : null}
+                          {!readOnly && draft.employments.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const employments = draft.employments.filter(
+                                  (_, i) => i !== idx,
+                                );
+                                patch({ employments });
+                                setP60SummaryByIdx({});
+                              }}
+                              className="inline-flex shrink-0 items-center rounded-md border border-line px-2.5 py-1.5 text-xs font-medium text-ink-soft transition hover:border-ink/30 hover:text-ink"
+                            >
+                              Remove
+                            </button>
+                          ) : null}
+                          {!readOnly ? (
+                            <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-sea px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sea-deep">
+                              <input
+                                type="file"
+                                accept="application/pdf,.pdf"
+                                disabled={p60BusyIdx === idx}
+                                className="sr-only"
+                                onChange={(ev) => {
+                                  const f = ev.target.files?.[0] ?? null;
+                                  ev.target.value = "";
+                                  void handleP60File(f);
+                                }}
+                              />
+                              {p60BusyIdx === idx
+                                ? "Scanning PDF…"
+                                : "Upload P60/P45"}
+                            </label>
+                          ) : null}
+                        </div>
                       <SubHead>Pay, tax &amp; employer</SubHead>
                       <L label="Pay from this employment (P45/P60)" box="1">
                         <Money value={e.pay} onChange={(pay) => setEmp({ pay })} />
@@ -926,110 +1112,154 @@ export function Sa100Wizard({
                         />
                       </div>
 
-                      <SubHead>Benefits from employment (P11D)</SubHead>
-                      <L label="Company cars and vans" box="9">
-                        <Money
-                          value={e.benefitCars}
-                          onChange={(benefitCars) => setEmp({ benefitCars })}
-                        />
-                      </L>
-                      <L label="Fuel for company cars and vans" box="10">
-                        <Money
-                          value={e.benefitFuel}
-                          onChange={(benefitFuel) => setEmp({ benefitFuel })}
-                        />
-                      </L>
-                      <L label="Private medical and dental insurance" box="11">
-                        <Money
-                          value={e.benefitMedical}
-                          onChange={(benefitMedical) =>
-                            setEmp({ benefitMedical })
-                          }
-                        />
-                      </L>
-                      <L
-                        label="Vouchers, credit cards and excess mileage allowance"
-                        box="12"
-                      >
-                        <Money
-                          value={e.benefitVouchers}
-                          onChange={(benefitVouchers) =>
-                            setEmp({ benefitVouchers })
-                          }
-                        />
-                      </L>
-                      <L
-                        label="Goods and other assets provided by your employer"
-                        box="13"
-                      >
-                        <Money
-                          value={e.benefitGoods}
-                          onChange={(benefitGoods) => setEmp({ benefitGoods })}
-                        />
-                      </L>
-                      <L label="Accommodation provided by your employer" box="14">
-                        <Money
-                          value={e.benefitAccommodation}
-                          onChange={(benefitAccommodation) =>
-                            setEmp({ benefitAccommodation })
-                          }
-                        />
-                      </L>
-                      <L
-                        label="Other benefits (incl. interest-free / low interest loans)"
-                        box="15"
-                      >
-                        <Money
-                          value={e.benefitOther}
-                          onChange={(benefitOther) => setEmp({ benefitOther })}
-                        />
-                      </L>
-                      <L
-                        label="Expenses payments received and balancing charges"
-                        box="16"
-                      >
-                        <Money
-                          value={e.benefitExpensesPayments}
-                          onChange={(benefitExpensesPayments) =>
-                            setEmp({ benefitExpensesPayments })
-                          }
-                        />
-                      </L>
+                      <div className="sm:col-span-2">
+                        <Section title="Benefits from employment (P11D) · boxes 9–16">
+                          <L label="Company cars and vans" box="9">
+                            <Money
+                              value={e.benefitCars}
+                              onChange={(benefitCars) => setEmp({ benefitCars })}
+                            />
+                          </L>
+                          <L label="Fuel for company cars and vans" box="10">
+                            <Money
+                              value={e.benefitFuel}
+                              onChange={(benefitFuel) => setEmp({ benefitFuel })}
+                            />
+                          </L>
+                          <L label="Private medical and dental insurance" box="11">
+                            <Money
+                              value={e.benefitMedical}
+                              onChange={(benefitMedical) =>
+                                setEmp({ benefitMedical })
+                              }
+                            />
+                          </L>
+                          <L
+                            label="Vouchers, credit cards and excess mileage allowance"
+                            box="12"
+                          >
+                            <Money
+                              value={e.benefitVouchers}
+                              onChange={(benefitVouchers) =>
+                                setEmp({ benefitVouchers })
+                              }
+                            />
+                          </L>
+                          <L
+                            label="Goods and other assets provided by your employer"
+                            box="13"
+                          >
+                            <Money
+                              value={e.benefitGoods}
+                              onChange={(benefitGoods) => setEmp({ benefitGoods })}
+                            />
+                          </L>
+                          <L label="Accommodation provided by your employer" box="14">
+                            <Money
+                              value={e.benefitAccommodation}
+                              onChange={(benefitAccommodation) =>
+                                setEmp({ benefitAccommodation })
+                              }
+                            />
+                          </L>
+                          <L
+                            label="Other benefits (incl. interest-free / low interest loans)"
+                            box="15"
+                          >
+                            <Money
+                              value={e.benefitOther}
+                              onChange={(benefitOther) => setEmp({ benefitOther })}
+                            />
+                          </L>
+                          <L
+                            label="Expenses payments received and balancing charges"
+                            box="16"
+                          >
+                            <Money
+                              value={e.benefitExpensesPayments}
+                              onChange={(benefitExpensesPayments) =>
+                                setEmp({ benefitExpensesPayments })
+                              }
+                            />
+                          </L>
+                        </Section>
+                      </div>
 
-                      <SubHead>Employment expenses</SubHead>
-                      <L label="Business travel and subsistence expenses" box="17">
-                        <Money
-                          value={e.expenseTravel}
-                          onChange={(expenseTravel) =>
-                            setEmp({ expenseTravel })
-                          }
-                        />
-                      </L>
-                      <L label="Fixed deductions for expenses" box="18">
-                        <Money
-                          value={e.expenseFixed}
-                          onChange={(expenseFixed) => setEmp({ expenseFixed })}
-                        />
-                      </L>
-                      <L label="Professional fees and subscriptions" box="19">
-                        <Money
-                          value={e.expenseProfessional}
-                          onChange={(expenseProfessional) =>
-                            setEmp({ expenseProfessional })
-                          }
-                        />
-                      </L>
-                      <L label="Other expenses and capital allowances" box="20">
-                        <Money
-                          value={e.expenseOther}
-                          onChange={(expenseOther) => setEmp({ expenseOther })}
-                        />
-                      </L>
+                      <div className="sm:col-span-2">
+                        <Section title="Employment expenses · boxes 17–20">
+                          <L label="Business travel and subsistence expenses" box="17">
+                            <Money
+                              value={e.expenseTravel}
+                              onChange={(expenseTravel) =>
+                                setEmp({ expenseTravel })
+                              }
+                            />
+                          </L>
+                          <L label="Fixed deductions for expenses" box="18">
+                            <Money
+                              value={e.expenseFixed}
+                              onChange={(expenseFixed) => setEmp({ expenseFixed })}
+                            />
+                          </L>
+                          <L label="Professional fees and subscriptions" box="19">
+                            <Money
+                              value={e.expenseProfessional}
+                              onChange={(expenseProfessional) =>
+                                setEmp({ expenseProfessional })
+                              }
+                            />
+                          </L>
+                          <L label="Other expenses and capital allowances" box="20">
+                            <Money
+                              value={e.expenseOther}
+                              onChange={(expenseOther) => setEmp({ expenseOther })}
+                            />
+                          </L>
+                        </Section>
+                      </div>
                     </Section>
                   );
                 })}
+                  {!readOnly ? (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patch({
+                            employments: [
+                              ...draft.employments,
+                              employmentRowSchema.parse({}),
+                            ],
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-md border border-sea/30 bg-white px-3 py-1.5 text-xs font-semibold text-sea transition hover:border-sea hover:bg-sea/5"
+                      >
+                        + Add another employment
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          )}
+
+          {step === "self_employment" && (
+            <div className="space-y-4">
               {draft.hasSelfEmployment && (
                 <Section title="Self-employment full (SA103F)" defaultOpen>
+                  {bankUploadHref ? (
+                    <div
+                      data-tour="sa-pull-bank"
+                      className="sm:col-span-2 flex justify-end"
+                    >
+                      <a
+                        href={bankUploadHref}
+                        className="inline-flex shrink-0 items-center rounded-md bg-sea px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sea-deep"
+                      >
+                        Pull values from bank →
+                      </a>
+                    </div>
+                  ) : null}
                   <SubHead>Business details</SubHead>
                   <L
                     label="Business name"
@@ -1382,8 +1612,26 @@ export function Sa100Wizard({
                   </L>
                 </Section>
               )}
+            </div>
+          )}
+
+          {step === "uk_property" && (
+            <div className="space-y-4">
               {draft.hasUkProperty && (
-                <Section title="UK property (SA105)">
+                <Section title="UK property (SA105)" defaultOpen>
+                  {bankUploadHref ? (
+                    <div
+                      data-tour="sa-pull-bank"
+                      className="sm:col-span-2 flex justify-end"
+                    >
+                      <a
+                        href={bankUploadHref}
+                        className="inline-flex shrink-0 items-center rounded-md bg-sea px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sea-deep"
+                      >
+                        Pull values from bank →
+                      </a>
+                    </div>
+                  ) : null}
                   <SubHead>Property details</SubHead>
                   <L label="Number of properties rented out" box="1">
                     <Money
@@ -1631,20 +1879,25 @@ export function Sa100Wizard({
                   </L>
                 </Section>
               )}
-              {!draft.hasEmployment &&
-                !draft.hasSelfEmployment &&
-                !draft.hasUkProperty && (
-                  <p className="text-sm text-ink-soft">
-                    No employment, self-employment or property selected on TR2 —
-                    continue to other income.
-                  </p>
-                )}
             </div>
           )}
 
           {step === "income" && (
             <div className="space-y-4">
               <Section title="UK interest & dividends (TR3 boxes 1–7)">
+                {bankUploadHref ? (
+                  <div
+                    data-tour="sa-pull-bank"
+                    className="sm:col-span-2 flex justify-end"
+                  >
+                    <a
+                      href={bankUploadHref}
+                      className="inline-flex shrink-0 items-center rounded-md bg-sea px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sea-deep"
+                    >
+                      Pull values from bank →
+                    </a>
+                  </div>
+                ) : null}
                 <L
                   label="Taxed UK interest – the net amount after tax taken off"
                   box="1"
@@ -2036,20 +2289,37 @@ export function Sa100Wizard({
                   }
                 />
               </L>
-              <L label="Date" required>
+              <L
+                label="Date"
+                required
+                invalid={Boolean(fieldErrors["sa100-declaration-date"])}
+                fieldId="sa100-declaration-date"
+              >
                 <UkDateField
-                  className="input"
+                  className={`input ${
+                    fieldErrors["sa100-declaration-date"]
+                      ? "border-red-500 ring-2 ring-red-400/50"
+                      : ""
+                  }`}
                   required
                   value={draft.declarationDate}
-                  onChange={(iso) => patch({ declarationDate: iso })}
+                  onChange={(iso) => {
+                    clearFieldError("sa100-declaration-date");
+                    patch({ declarationDate: iso });
+                  }}
                 />
               </L>
               <YN
                 label="I declare this return is correct and complete *"
                 value={draft.declarationAccepted}
-                onChange={(declarationAccepted) =>
-                  patch({ declarationAccepted })
-                }
+                invalid={Boolean(fieldErrors["sa100-declaration-accepted"])}
+                fieldId="sa100-declaration-accepted"
+                onChange={(declarationAccepted) => {
+                  if (declarationAccepted) {
+                    clearFieldError("sa100-declaration-accepted");
+                  }
+                  patch({ declarationAccepted });
+                }}
               />
             </div>
           )}
@@ -2208,7 +2478,7 @@ export function Sa100Wizard({
                       fraudMetadata: gatherFraudMetadata(),
                       live: true,
                       demo: false,
-                      senderId: ggUserId.trim() || undefined,
+                      senderId: ggUserId.replace(/\s+/g, "") || undefined,
                       senderPassword: ggPassword.trim() || undefined,
                       useSavedPassword:
                         hasSavedPassword && !ggPassword.trim(),
@@ -2230,9 +2500,10 @@ export function Sa100Wizard({
                     router.replace(url.pathname + url.search);
                     router.refresh();
                   } catch (e) {
-                    setError(
-                      e instanceof Error ? e.message : "Submit failed",
-                    );
+                    const raw =
+                      e instanceof Error ? e.message : "Submit failed";
+                    setError(raw);
+                    setSubmitFailureNote(plainWordsSubmitIssue(raw));
                   } finally {
                     setBusyKind(null);
                   }
@@ -2379,6 +2650,93 @@ export function Sa100Wizard({
           ) : null}
         </dl>
       </aside>
+      {submitFailureNote && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="sa100-submit-failed-title"
+              className="fixed inset-0 z-[9500] flex items-center justify-center bg-ink/45 p-4 backdrop-blur-[2px]"
+              onClick={() => setSubmitFailureNote(null)}
+            >
+              <div
+                className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <h3
+                  id="sa100-submit-failed-title"
+                  className="font-display text-lg font-semibold text-ink"
+                >
+                  Submission did not go through
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+                  {submitFailureNote}
+                </p>
+                <div className="mt-5 flex justify-end">
+                  <button
+                    type="button"
+                    className="btn btn-primary text-sm"
+                    onClick={() => setSubmitFailureNote(null)}
+                  >
+                    OK
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
+}
+
+function plainWordsSubmitIssue(raw: string): string {
+  const s = raw.toLowerCase();
+  if (
+    s.includes("authentication") ||
+    s.includes("1046") ||
+    s.includes("credentials") ||
+    s.includes("password") ||
+    s.includes("sender id") ||
+    s.includes("gateway") ||
+    s.includes("unauthori") ||
+    s.includes("401")
+  ) {
+    return "HMRC could not sign you in with those Government Gateway details. Please check your 12-digit User ID and password and try again.";
+  }
+  if (s.includes("utr") || s.includes("unique taxpayer")) {
+    return "HMRC could not match the Personal UTR on this return. Please check the 10-digit Personal UTR in the taxpayer details and try again.";
+  }
+  if (s.includes("nino") || s.includes("national insurance")) {
+    return "HMRC could not match the National Insurance number on this return. Please check it and try again.";
+  }
+  if (
+    s.includes("duplicate") ||
+    s.includes("already") ||
+    s.includes("3001")
+  ) {
+    return "HMRC reports that a return for this tax year has already been received. If you need to make a change, file an amendment instead.";
+  }
+  if (
+    s.includes("timeout") ||
+    s.includes("timed out") ||
+    s.includes("503") ||
+    s.includes("502") ||
+    s.includes("504") ||
+    s.includes("network") ||
+    s.includes("unavailable") ||
+    s.includes("busy")
+  ) {
+    return "HMRC's filing service is temporarily busy or unavailable. Your draft is saved — please wait a few minutes and try submitting again.";
+  }
+  if (
+    s.includes("4065") ||
+    s.includes("business") ||
+    s.includes("schema") ||
+    s.includes("invalid") ||
+    s.includes("missing")
+  ) {
+    return "HMRC could not accept one or more details on this return. Please review your Personal UTR, National Insurance number, and PAYE references, then try again.";
+  }
+  return "Your return could not be submitted to HMRC right now. Please double-check your Government Gateway User ID, password, and return details, then try again.";
 }

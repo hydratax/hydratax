@@ -157,8 +157,13 @@ export function SaPersonalBooks({
     }).format(pence / 100);
   }
 
+  const [converting, setConverting] = useState(false);
+  const uploadedFilesByIdRef = useRef<Map<string, File>>(new Map());
+
   async function fileFromUploadedDoc(doc: DocRow): Promise<File> {
-    const res = await fetch(doc.blobUrl);
+    const cached = uploadedFilesByIdRef.current.get(doc.id);
+    if (cached) return cached;
+    const res = await fetch(doc.blobUrl, { credentials: "include" });
     if (!res.ok) {
       throw new Error(`Could not load ${doc.filename}`);
     }
@@ -171,7 +176,7 @@ export function SaPersonalBooks({
     return new File([blob], doc.filename, { type });
   }
 
-  function runConvert() {
+  async function runConvert() {
     setConvertErr(null);
     setConvertMsg(null);
     setMissingStmtMsg(null);
@@ -185,8 +190,8 @@ export function SaPersonalBooks({
       setShowStatementPicker(true);
       return;
     }
-    start(async () => {
-      try {
+    setConverting(true);
+    try {
         const files: File[] = [];
         for (const doc of selectedStatements) {
           files.push(await fileFromUploadedDoc(doc));
@@ -312,9 +317,16 @@ export function SaPersonalBooks({
           ...transactions.map((t) => t.dated),
           ...merged.map((l) => l.dated),
         ];
-        const missingSummary = formatMissingMonthsSummary(
-          missingBankMonthsByTaxYear(coverageDates),
+        const activeYears = new Set(
+          (returns && returns.length > 0
+            ? returns.map((r) => r.taxYear)
+            : ["2025-26"]
+          ).map((y) => y.replace(/[–—]/g, "-").trim()),
         );
+        const missingByYear = missingBankMonthsByTaxYear(coverageDates).filter(
+          (m) => activeYears.has(m.taxYear.replace(/[–—]/g, "-").trim()),
+        );
+        const missingSummary = formatMissingMonthsSummary(missingByYear);
         setMissingStmtMsg(
           missingSummary
             ? `SA · Missing bank statements — ${missingSummary}`
@@ -327,8 +339,9 @@ export function SaPersonalBooks({
         }, 50);
       } catch (err) {
         setConvertErr(messageFromUnknown(err, "Conversion failed"));
+      } finally {
+        setConverting(false);
       }
-    });
   }
 
   function namedUploadFile(file: File): File {
@@ -364,6 +377,7 @@ export function SaPersonalBooks({
 
       {showReassign ? (
         <details
+          data-tour="sa-reassign-bank"
           className="group rounded-xl border border-line bg-white transition-colors [&:not([open])]:hover:bg-sea/10"
           open={reassignOpen || Boolean(preview?.length) || Boolean(openBankKey)}
           onToggle={(e) =>
@@ -653,18 +667,56 @@ export function SaPersonalBooks({
             start(async () => {
               try {
                 const uploaded: string[] = [];
+                let csvSavedCount = 0;
                 for (const file of files) {
                   const fd = new FormData();
                   fd.set("clientId", clientId);
                   fd.set("category", saBookCategory(taxpayerId, selected));
-                  fd.set("file", namedUploadFile(file));
+                  const named = namedUploadFile(file);
+                  fd.set("file", named);
                   const doc = await uploadClientDocument(fd);
+                  uploadedFilesByIdRef.current.set(doc.id, named);
+                  const isCsv =
+                    selected === "bank_statement" &&
+                    (file.name.toLowerCase().endsWith(".csv") ||
+                      file.type.toLowerCase().includes("csv"));
+                  if (isCsv) {
+                    const csvText = await file.text();
+                    const converted = await convertBankStatementText({
+                      text: csvText,
+                      source: "csv",
+                      occupation,
+                    });
+                    if (converted.ok && converted.lines.length > 0) {
+                      const bank =
+                        (bankNameByFile[file.name] ?? "").trim() ||
+                        extractBankNameFromFilename(named.name);
+                      const saved = await importBankConvertedLines({
+                        clientId,
+                        lines: converted.lines,
+                        filename: named.name,
+                        source: "csv",
+                        occupation,
+                        bankName: bank,
+                        mode: "merge",
+                      });
+                      if (saved.ok) {
+                        csvSavedCount += converted.lines.length;
+                      }
+                    }
+                  } else if (selected === "bank_statement") {
+                    setSelectedStatementIds((prev) =>
+                      prev.includes(doc.id) ? prev : [...prev, doc.id],
+                    );
+                  }
                   uploaded.push(doc.filename);
                 }
                 setOk(
-                  uploaded.length === 1
-                    ? `Uploaded ${uploaded[0]}`
-                    : `Uploaded ${uploaded.length} statements`,
+                  csvSavedCount > 0
+                    ? `Uploaded and saved ${csvSavedCount} transaction${csvSavedCount === 1 ? "" : "s"} — ready to allocate below.`
+                    : uploaded.length === 1
+                      ? `Uploaded ${uploaded[0]}`
+                      : `Uploaded ${uploaded.length} statements`,
                 );
                 setKind(selected);
                 setUploadFiles([]);
@@ -793,11 +845,11 @@ export function SaPersonalBooks({
               </span>
               <button
                 type="button"
-                disabled={pending}
+                disabled={pending || converting}
                 className="btn btn-primary"
-                onClick={runConvert}
+                onClick={() => void runConvert()}
               >
-                {pending ? "Converting…" : "Convert/Allocate"}
+                {converting ? "Converting…" : "Convert/Allocate"}
               </button>
             </div>
             {showStatementPicker ? (

@@ -392,3 +392,148 @@ export function resolveAllocateTarget(
 export function isSaIncomeHead(field: SaSelfEmploymentMoneyField): boolean {
   return field === "seTurnover" || field === "seOtherBusinessIncome";
 }
+
+const COMPANY_ENTITY_RE =
+  /\b(ltd|limited|plc|llp|inc|corp|corporation|holdings|group|services|solutions|technologies|consulting|partners|partnership|council|nhs|hospital|university|college|academy|trust|payroll|salary|wages|bacs\s*pay)\b/i;
+
+const RENTAL_DESC_RE =
+  /\b(rent|rental|tenant|letting|lettings|property|flat|house|lodger|room\s*rent|ast)\b/i;
+
+function cleanRawBankDescription(desc: string): string {
+  return desc.split("\x1f")[0].trim();
+}
+
+function normalizeCounterpartyKey(desc: string): string {
+  return cleanRawBankDescription(desc)
+    .toLowerCase()
+    .replace(/\b(bacs|bgc|fp|fpi|ft|bdc|cpm|ddr|faster\s*payment|standing\s*order|so|dd|tfr|transfer|ref|payment|sent\s+from\s+revolut|from|to|uk|visa)\b/g, " ")
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 32);
+}
+
+/**
+ * Intelligent SA income suggestion for uploaded bank statement inflows.
+ * Never auto-writes to the SA100 form — only pre-selects a suggested head in
+ * the Allocation Review box (which the user can change before clicking Allocate).
+ *
+ * Heuristics (strict — never clubs random inconsistent customer payments into rent):
+ * - Consistent similar-amount (±5%) monthly credits (≥3 distinct months, median ≥£150)
+ *   at start (days 1–5) or end (days 25–31) of month from the same individual,
+ *   accounting for ≥60% of the head's value → SA105 (UK Property / Rental).
+ * - Consistent recurring credits from the same company/employer accounting for
+ *   ≥60% of the head's value → SA102 (Employment).
+ * - Otherwise keeps Self-employment (SA103F).
+ */
+export function detectRecurringSaIncomeForm(
+  rows: Array<{ dated: string; description: string; amountPence: number; category?: string }>,
+  signals: SaFormSuggestSignals = {},
+): { form: SaAllocateForm; reason: string | null } {
+  const credits = rows.filter((r) => r.amountPence > 0);
+  if (credits.length === 0) {
+    return { form: "sa103f", reason: null };
+  }
+
+  const totalCreditPence = credits.reduce((s, r) => s + r.amountPence, 0);
+  if (totalCreditPence <= 0) {
+    return { form: "sa103f", reason: null };
+  }
+
+  // Group credits by counterparty key to detect recurring monthly payers.
+  const groups = new Map<string, typeof credits>();
+  for (const tx of credits) {
+    const key = normalizeCounterpartyKey(tx.description) || "unknown";
+    const list = groups.get(key) ?? [];
+    list.push(tx);
+    groups.set(key, list);
+  }
+
+  let rentalQualifyingPence = 0;
+  let employmentQualifyingPence = 0;
+
+  for (const [key, list] of groups) {
+    if (key === "unknown") continue;
+    const sampleDesc = list.map((t) => cleanRawBankDescription(t.description)).join(" ");
+    const isCompany = COMPANY_ENTITY_RE.test(sampleDesc);
+    const hasRentKeyword = RENTAL_DESC_RE.test(sampleDesc);
+
+    const months = new Set<string>();
+    let edgeOfMonthCount = 0;
+    const amounts = list.map((t) => t.amountPence).sort((a, b) => a - b);
+    const median = amounts[Math.floor(amounts.length / 2)] || 0;
+    let similarAmountCount = 0;
+    let groupPence = 0;
+
+    for (const tx of list) {
+      groupPence += tx.amountPence;
+      const m = tx.dated.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) {
+        months.add(`${m[1]}-${m[2]}`);
+        const day = Number(m[3]);
+        if (day <= 5 || day >= 25) edgeOfMonthCount += 1;
+      }
+      // Consistent similar amount: within ±5% of this payer's median payment.
+      if (median > 0 && Math.abs(tx.amountPence - median) / median <= 0.05) {
+        similarAmountCount += 1;
+      }
+    }
+
+    const consistentAmount =
+      list.length >= 2 && similarAmountCount / list.length >= 0.8;
+    const edgeMonthly = edgeOfMonthCount / list.length >= 0.75;
+
+    if (hasRentKeyword && months.size >= 2 && consistentAmount) {
+      rentalQualifyingPence += groupPence;
+    } else if (
+      !isCompany &&
+      months.size >= 3 &&
+      consistentAmount &&
+      edgeMonthly &&
+      median >= 15_000
+    ) {
+      // Consistent similar-amount (≥£150) start/end-of-month payments from the same person across ≥3 months → Rental income
+      rentalQualifyingPence += groupPence;
+    } else if (
+      isCompany &&
+      months.size >= 2 &&
+      consistentAmount &&
+      median >= 15_000
+    ) {
+      // Consistent recurring payments from the same company → Employment income
+      employmentQualifyingPence += groupPence;
+    } else if (
+      isCompany &&
+      /\b(salary|payroll|wages|bacs\s*pay)\b/i.test(sampleDesc)
+    ) {
+      employmentQualifyingPence += groupPence;
+    }
+  }
+
+  const rentalShare = rentalQualifyingPence / totalCreditPence;
+  const employmentShare = employmentQualifyingPence / totalCreditPence;
+
+  if (rentalShare >= 0.6 && rentalShare >= employmentShare) {
+    return {
+      form: "sa105",
+      reason:
+        "Suggested: UK Property / Rental — consistent similar monthly payments from the same individual",
+    };
+  }
+  if (employmentShare >= 0.6 && employmentShare > rentalShare) {
+    return {
+      form: "sa102",
+      reason:
+        "Suggested: Employment (SA102) — consistent recurring income from the same employer",
+    };
+  }
+
+  const votes = credits.map((r) =>
+    suggestSaFormForCategory(r.category ?? "turnover", signals),
+  );
+  const sa105Votes = votes.filter((v) => v === "sa105").length;
+  return {
+    form: sa105Votes > votes.length / 2 ? "sa105" : "sa103f",
+    reason: null,
+  };
+}

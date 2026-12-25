@@ -2,7 +2,7 @@ import { CreateAccountForm } from "@/components/forms/create-account-form";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { safeReturnPath } from "@/lib/auth-return";
-import { getOptionalSession } from "@/server/auth/session";
+import { getApiSession } from "@/server/auth/api-session";
 import { signOutSupabase } from "@/server/actions/auth";
 import { HydraLoader } from "@/components/ui/hydra-loader";
 import { redirect } from "next/navigation";
@@ -35,8 +35,12 @@ export default async function CreateAccountPage({
   const inviteEmail = (sp.email ?? "").trim().toLowerCase();
   const isInvite = Boolean(sp.invite || inviteEmail);
 
-  // Already signed in with a real practice → continue to plan checkout / next.
-  const session = await getOptionalSession();
+  // Already signed in with a real, valid practice session → continue to plan checkout / next.
+  const auth = await getApiSession();
+  if (!auth.ok && auth.code === "mfa_required") {
+    redirect(`/verify-2fa?next=${encodeURIComponent(returnPath)}`);
+  }
+  const session = auth.ok ? auth.session : null;
   if (session && !session.local) {
     const signedInEmail = (session.email ?? "").trim().toLowerCase();
     // An invite link belongs to the invitee. If someone else is signed in on

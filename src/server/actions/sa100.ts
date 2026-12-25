@@ -83,31 +83,32 @@ function hydrateStored(raw: unknown): Sa100Stored | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Sa100Stored;
   if (!r.id || !r.clientId || !r.taxYear || !r.draft) return null;
-  try {
-    const amendmentIndex = Number(r.amendmentIndex) || 0;
-    const locked =
-      r.locked === true ||
-      ((r.status === "submitted" || r.status === "accepted") &&
-        amendmentIndex === 0);
-    return {
-      ...r,
-      draft: sa100DraftSchema.parse(r.draft),
-      calculation:
-        r.calculation ??
-        calculateSa302(sa100DraftSchema.parse(r.draft)),
-      attachedSupplements:
-        r.attachedSupplements ??
-        supplementCodesForDraft(sa100DraftSchema.parse(r.draft)),
-      status: r.status ?? "draft",
-      amendmentIndex,
-      amendmentOfId: r.amendmentOfId ?? null,
-      locked,
-      createdAt: r.createdAt || new Date().toISOString(),
-      updatedAt: r.updatedAt || new Date().toISOString(),
-    };
-  } catch {
-    return null;
-  }
+  const parsed = sa100DraftSchema.safeParse(r.draft);
+  const draft = parsed.success
+    ? parsed.data
+    : ({
+        ...sa100DraftSchema.parse({ taxYear: r.taxYear }),
+        ...(typeof r.draft === "object" ? r.draft : {}),
+        taxYear: r.taxYear,
+      } as Sa100Draft);
+  const amendmentIndex = Number(r.amendmentIndex) || 0;
+  const locked =
+    r.locked === true ||
+    ((r.status === "submitted" || r.status === "accepted") &&
+      amendmentIndex === 0);
+  return {
+    ...r,
+    draft,
+    calculation: r.calculation ?? calculateSa302(draft),
+    attachedSupplements:
+      r.attachedSupplements ?? supplementCodesForDraft(draft),
+    status: r.status ?? "draft",
+    amendmentIndex,
+    amendmentOfId: r.amendmentOfId ?? null,
+    locked,
+    createdAt: r.createdAt || new Date().toISOString(),
+    updatedAt: r.updatedAt || new Date().toISOString(),
+  };
 }
 
 /** Load durable SA100 rows from clients.desk_profile (survives serverless). */
@@ -482,6 +483,7 @@ async function filedReturnsFromDocuments(
 export async function listSaFiledDocuments(
   clientId: string,
   taxpayerId?: string | null,
+  allowedTaxpayerIds?: readonly string[],
 ) {
   await getClient(clientId);
   const { listClientDocuments } = await import("@/server/actions/documents");
@@ -494,8 +496,13 @@ export async function listSaFiledDocuments(
     SA_DISCARDED_CATEGORY,
   } = await import("@/lib/sa-filed-docs");
   const docs = await listClientDocuments(clientId);
+  const allowedSet =
+    allowedTaxpayerIds && allowedTaxpayerIds.length > 0
+      ? new Set(allowedTaxpayerIds)
+      : null;
   const filed: Array<{
     id: string;
+    clientId: string;
     filename: string;
     blobUrl: string;
     taxYear: string | null;
@@ -512,13 +519,16 @@ export async function listSaFiledDocuments(
         : new Date(d.createdAt).toISOString();
     const parsed = parseSaFiledCategory(d.category);
     if (parsed) {
-      if (taxpayerId) {
+      if (allowedSet) {
+        if (parsed.taxpayerId && !allowedSet.has(parsed.taxpayerId)) continue;
+      } else if (taxpayerId) {
         if (parsed.taxpayerId && parsed.taxpayerId !== taxpayerId) continue;
       } else if (parsed.taxpayerId) {
         continue;
       }
       filed.push({
         id: d.id,
+        clientId,
         filename: d.filename,
         blobUrl: d.blobUrl,
         taxYear: parsed.taxYear,
@@ -527,11 +537,12 @@ export async function listSaFiledDocuments(
       });
       continue;
     }
-    // Soft-delete leftover system drafts that were retagged to self_assessment.
+    // Only soft-delete unmistakable system draft packs inside sa-drafts/ or ending in -draft.pdf.
     if (
       isLegacySaUploadCategory(d.category) &&
-      (isSystemGeneratedSaFilename(d.filename) ||
-        isSaDraftsStoragePath(d.blobUrl))
+      (isSaDraftsStoragePath(d.blobUrl) ||
+        (isSystemGeneratedSaFilename(d.filename) &&
+          /-draft\.pdf$/i.test(d.filename.trim())))
     ) {
       discardIds.push(d.id);
       continue;
@@ -540,6 +551,7 @@ export async function listSaFiledDocuments(
     if (isUnassignedSaUpload(d.category, d.filename, d.blobUrl)) {
       filed.push({
         id: d.id,
+        clientId,
         filename: d.filename,
         blobUrl: d.blobUrl,
         taxYear: null,
@@ -1140,6 +1152,7 @@ export async function submitSa100Return(
   }
 
   revalidatePath(`/clients/${data.clientId}/self-assessment`);
+  revalidatePath("/self-assessment", "layout");
   return {
     id: row.id,
     correlationId,
@@ -1166,6 +1179,7 @@ export async function deleteSa100Return(input: {
   clientId: string;
   taxYear: string;
   taxpayerId?: string | null;
+  amendmentIndex?: number;
   statuses?: Array<"draft" | "submitted" | "accepted">;
 }) {
   const session = await requireSession();
@@ -1179,6 +1193,22 @@ export async function deleteSa100Return(input: {
     if (r.clientId !== input.clientId) return false;
     if (r.taxYear !== input.taxYear) return false;
     if (!allowed.has(r.status)) return false;
+    // Never wipe a locked HMRC-submitted original return (AR 0) when targeting a draft or amendment.
+    const rAr = Number(r.amendmentIndex) || 0;
+    if (
+      input.amendmentIndex !== undefined &&
+      rAr !== Number(input.amendmentIndex)
+    ) {
+      return false;
+    }
+    if (
+      (r.status === "submitted" || r.status === "accepted") &&
+      r.locked &&
+      rAr === 0 &&
+      !input.statuses?.includes(r.status)
+    ) {
+      return false;
+    }
     // Exact taxpayer match, or orphan year draft (null taxpayerId) when
     // deleting for a specific person — both must go so figures cannot linger.
     if (sameTaxpayer(r, input.taxpayerId)) return true;

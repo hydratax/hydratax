@@ -37,7 +37,7 @@ export function ReviewsCarousel() {
   return (
     <section
       id="reviews"
-      className="relative overflow-hidden border-t border-line bg-sand/50 py-16 md:py-20"
+      className="relative overflow-hidden bg-white py-16 md:py-20"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       aria-roledescription="carousel"
@@ -59,7 +59,7 @@ export function ReviewsCarousel() {
             </h2>
             <p className="mt-3 text-base leading-relaxed text-ink-soft">
               Practice managers, partners and sole practitioners on the UK’s most
-              user-friendly accounting software — Self Assessment, RTI payroll,
+              user-friendly accounting software: Self Assessment, RTI payroll,
               confirmation statements and corporation tax from one desk.
             </p>
           </div>
@@ -172,7 +172,7 @@ export function ReviewsCarousel() {
             confirmation statement filing
           </strong>{" "}
           built for UK accountants? These reviews reflect how practices use
-          HydraTax day to day — not a consumer bookkeeping app.
+          HydraTax day to day, not a consumer bookkeeping app.
         </p>
       </div>
     </section>

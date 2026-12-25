@@ -11,7 +11,7 @@ export type AccountantReview = {
   rating: number;
 };
 
-/** Practice reviews — used in UI + Review JSON-LD for SEO */
+/** Practice reviews used in UI and Review JSON-LD */
 export const ACCOUNTANT_REVIEWS: AccountantReview[] = [
   {
     id: "priya",
@@ -22,7 +22,7 @@ export const ACCOUNTANT_REVIEWS: AccountantReview[] = [
     photo: "/reviews/review-priya.png",
     topic: "MTD VAT and multi-client practice software",
     quote:
-      "Honestly? Filing week used to wreck me. Five HMRC logins, a Companies House tab, and a spreadsheet I pretended was a deadline board. With HydraTax every client’s VAT return, CT600 and payroll sits on one desk. My juniors just work the queue. We finished March with an afternoon spare — that never happened on the old stack.",
+      "Filing week used to be chaos with five different logins and a deadline spreadsheet nobody kept updated. Having VAT, CT600 and payroll in one place has saved our team hours every month.",
     rating: 5,
   },
   {
@@ -34,7 +34,7 @@ export const ACCOUNTANT_REVIEWS: AccountantReview[] = [
     photo: "/reviews/review-james.png",
     topic: "CT600 corporation tax filing software for accountants",
     quote:
-      "I care about partner sign-off more than pretty dashboards. The prepare → review → submit flow means a junior can’t fire a CT600 half-done, and I still get the audit trail when I approve. Fraud-prevention headers are collected properly — we used to mess that up filing straight from HMRC. This feels like software written for a UK practice, not a side project for directors.",
+      "I like that my juniors can prepare a return and leave it ready for me to check before anything goes to HMRC. It is simple, clear, and gives me proper sign-off without slowing the team down.",
     rating: 5,
   },
   {
@@ -46,7 +46,7 @@ export const ACCOUNTANT_REVIEWS: AccountantReview[] = [
     photo: "/reviews/review-amira.png",
     topic: "Self Assessment and VAT software for sole practitioners",
     quote:
-      "I’m on my own — no back office to retype numbers. What I like is that the books feed MTD VAT and Self Assessment without me copying into another portal. Those 1p rounding fights with clients? Mostly gone. I spend the time on the call answering what they actually asked, not explaining why Box 1 drifted.",
+      "As a one-person practice, I don't have time to type the same figures twice. Uploading bank statements straight into Self Assessment and VAT has genuinely taken the stress out of January.",
     rating: 5,
   },
   {
@@ -58,7 +58,7 @@ export const ACCOUNTANT_REVIEWS: AccountantReview[] = [
     photo: "/reviews/review-tom.png",
     topic: "PAYE RTI and FPS payroll filing software",
     quote:
-      "Payday used to mean export-from-A, login-to-B, pray the FPS went through. Running RTI from the same client file as the rest of the work is the bit that sold the team. We pushed more employers through on the same headcount, and the ‘where’s that FPS?’ Slack thread finally died. That’s the win for me.",
+      "Running payroll from the same client record as the rest of our work makes payday much smoother. No more exporting files from one app and hoping they upload properly to another.",
     rating: 5,
   },
   {
@@ -70,7 +70,7 @@ export const ACCOUNTANT_REVIEWS: AccountantReview[] = [
     photo: "/reviews/review-sarah.png",
     topic: "UK accountant software with filing deadlines",
     quote:
-      "Clients don’t care which portal we use — they care we don’t miss the VAT or Companies House date. Seeing what’s due next to the actual work means I stop chasing staff for status updates. Calmest filing season in years. If you’re comparing practice software on ‘will my team actually use it?’, start here.",
+      "Seeing upcoming VAT and Companies House deadlines right next to each client means I'm not constantly chasing staff for updates. Easily the calmest filing season we've had.",
     rating: 5,
   },
   {
@@ -82,7 +82,7 @@ export const ACCOUNTANT_REVIEWS: AccountantReview[] = [
     photo: "/reviews/review-daniel.png",
     topic: "Companies House confirmation statement software for accountants",
     quote:
-      "Confirmation statements and year-end accounts used to live in a totally different tool from CT600. Putting Companies House next to HMRC on the same practice desk killed the ‘which system has this company?’ confusion. HydraTax doesn’t pretend directors will do this themselves — it’s for the accountant running the engagement, which is exactly who we are.",
+      "We used to keep confirmation statements and year-end accounts in a completely separate tool from CT600. Having Companies House and HMRC side by side just makes sense.",
     rating: 5,
   },
 ];

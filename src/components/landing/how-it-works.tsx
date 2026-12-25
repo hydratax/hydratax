@@ -8,7 +8,7 @@ const STEPS = [
     id: "enter",
     label: "1 Enter",
     title: "Pick the company & period",
-    body: "Open the limited company from your practice desk, choose the accounting period, and pull P&L and balance sheet figures from integer-pence books — ready for CT600.",
+    body: "Open the limited company from your practice desk, choose the accounting period, and pull P&L and balance sheet figures from integer-pence books, ready for CT600.",
     preview: {
       heading: "CT600 · company selected",
       rows: [
@@ -71,7 +71,8 @@ export function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="border-t border-line bg-white/80 py-16 md:py-20"
+      data-tour="how-it-works"
+      className="bg-white py-16 md:py-20"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >

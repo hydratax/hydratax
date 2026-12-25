@@ -18,26 +18,35 @@ function isPlanClientLimitError(message: string | null): boolean {
 }
 
 export function CreateClientForm({
+  desk = "all",
+  singleUser = false,
   defaultVat = true,
   defaultEmployer = false,
   defaultContactEmail = null,
 }: {
+  desk?: "sa" | "vat" | "payroll" | "all";
+  singleUser?: boolean;
   defaultVat?: boolean;
   defaultEmployer?: boolean;
   /** Prefill from the signed-in account email — editable. */
   defaultContactEmail?: string | null;
 } = {}) {
+  const isSaOnly = desk === "sa";
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<
     "sole_trader" | "limited_company" | "partnership"
-  >("limited_company");
-  const [vatRegistered, setVatRegistered] = useState(defaultVat);
+  >(isSaOnly ? "sole_trader" : "limited_company");
+  const [vatRegistered, setVatRegistered] = useState(isSaOnly ? false : defaultVat);
   const [vatRegDate, setVatRegDate] = useState("");
-  const [payeRegistered, setPayeRegistered] = useState(defaultEmployer);
+  const [payeRegistered, setPayeRegistered] = useState(
+    isSaOnly ? false : defaultEmployer,
+  );
 
-  const isLtd = type === "limited_company";
+  const isLtd = !isSaOnly && type === "limited_company";
+  const entityLabel = singleUser ? "Filer" : "Client";
+  const entityLower = singleUser ? "filer" : "client";
 
   return (
     <form
@@ -49,6 +58,14 @@ export function CreateClientForm({
         const address = String(fd.get("address") || "");
         if (!addressIdentityComplete(address)) {
           setError("Street address and postcode are required.");
+          return;
+        }
+        const rawUtr = String(fd.get("utr") || "").trim();
+        const rawNino = String(fd.get("nino") || "").trim();
+        if (isSaOnly && (!rawUtr || !rawNino)) {
+          setError(
+            "Personal UTR and National Insurance number (NINO) are required.",
+          );
           return;
         }
         start(async () => {
@@ -90,31 +107,35 @@ export function CreateClientForm({
               address,
               contactEmail: String(fd.get("contactEmail") || "") || undefined,
               contactPhone: String(fd.get("contactPhone") || "") || undefined,
-              isEmployer: payeRegistered,
-              isVatRegistered: vatRegistered,
+              isEmployer: isSaOnly ? false : payeRegistered,
+              isVatRegistered: isSaOnly ? false : vatRegistered,
             });
-            router.push(`/clients/${client.id}`);
+            router.push(
+              isSaOnly ? `/clients/${client.id}/self-assessment` : `/clients/${client.id}`,
+            );
           } catch (err) {
             setError(err instanceof Error ? err.message : "Failed to create");
           }
         });
       }}
     >
-      <div>
-        <label className="label" htmlFor="type">
-          Type
-        </label>
-        <select
-          id="type"
-          className="input"
-          value={type}
-          onChange={(e) => setType(e.target.value as typeof type)}
-        >
-          <option value="limited_company">Limited company</option>
-          <option value="sole_trader">Sole trader</option>
-          <option value="partnership">Partnership</option>
-        </select>
-      </div>
+      {!isSaOnly ? (
+        <div>
+          <label className="label" htmlFor="type">
+            Type
+          </label>
+          <select
+            id="type"
+            className="input"
+            value={type}
+            onChange={(e) => setType(e.target.value as typeof type)}
+          >
+            <option value="limited_company">Limited company</option>
+            <option value="sole_trader">Sole trader</option>
+            <option value="partnership">Partnership</option>
+          </select>
+        </div>
+      ) : null}
 
       {isLtd ? (
         <div>
@@ -130,9 +151,15 @@ export function CreateClientForm({
       ) : (
         <div>
           <label className="label" htmlFor="name">
-            Client name
+            {isSaOnly ? "Full name" : `${entityLabel} name`}
           </label>
-          <input id="name" name="name" className="input" required />
+          <input
+            id="name"
+            name="name"
+            className="input"
+            placeholder={isSaOnly ? "e.g. Alex Smith" : undefined}
+            required
+          />
         </div>
       )}
 
@@ -146,21 +173,33 @@ export function CreateClientForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="label inline-flex items-center gap-1" htmlFor="utr">
-            UTR
+            {isSaOnly ? "Personal UTR *" : "UTR"}
             <AbbrInfo code="UTR" />
           </label>
-          <input id="utr" name="utr" className="input" />
+          <input
+            id="utr"
+            name="utr"
+            className="input"
+            placeholder={isSaOnly ? "10-digit Personal UTR" : undefined}
+            required={isSaOnly}
+          />
         </div>
         <div>
           <label className="label inline-flex items-center gap-1" htmlFor="nino">
-            NINO
+            {isSaOnly ? "National Insurance number (NINO) *" : "NINO"}
             <AbbrInfo code="NINO" />
           </label>
-          <input id="nino" name="nino" className="input" />
+          <input
+            id="nino"
+            name="nino"
+            className="input"
+            placeholder={isSaOnly ? "e.g. QQ 12 34 56 C" : undefined}
+            required={isSaOnly}
+          />
         </div>
         <div>
           <label className="label" htmlFor="contactEmail">
-            Client email
+            {isSaOnly && singleUser ? "Your email" : `${entityLabel} email`}
           </label>
           <input
             id="contactEmail"
@@ -168,18 +207,21 @@ export function CreateClientForm({
             type="email"
             className="input"
             defaultValue={defaultContactEmail ?? ""}
-            placeholder="client@firm.co.uk"
+            placeholder={
+              singleUser ? "you@example.com" : "client@firm.co.uk"
+            }
           />
           {defaultContactEmail ? (
             <p className="mt-1 text-xs text-ink-soft">
-              Prefills your account email — change if the client uses a
-              different address.
+              {singleUser
+                ? "Prefills your account email — change if needed."
+                : `Prefills your account email — change if the ${entityLower} uses a different address.`}
             </p>
           ) : null}
         </div>
         <div>
           <label className="label" htmlFor="contactPhone">
-            Client phone
+            {isSaOnly && singleUser ? "Your phone" : `${entityLabel} phone`}
           </label>
           <input
             id="contactPhone"
@@ -191,32 +233,34 @@ export function CreateClientForm({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-6 text-sm">
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="isVatRegistered"
-            checked={vatRegistered}
-            onChange={(e) => setVatRegistered(e.target.checked)}
-          />
-          <span className="inline-flex items-center gap-1">
-            VAT registered
-            <AbbrInfo code="VAT" />
-          </span>
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="isEmployer"
-            checked={payeRegistered}
-            onChange={(e) => setPayeRegistered(e.target.checked)}
-          />
-          <span className="inline-flex items-center gap-1">
-            PAYE registered
-            <AbbrInfo code="PAYE" />
-          </span>
-        </label>
-      </div>
+      {!isSaOnly ? (
+        <div className="flex flex-wrap gap-6 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="isVatRegistered"
+              checked={vatRegistered}
+              onChange={(e) => setVatRegistered(e.target.checked)}
+            />
+            <span className="inline-flex items-center gap-1">
+              VAT registered
+              <AbbrInfo code="VAT" />
+            </span>
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="isEmployer"
+              checked={payeRegistered}
+              onChange={(e) => setPayeRegistered(e.target.checked)}
+            />
+            <span className="inline-flex items-center gap-1">
+              PAYE registered
+              <AbbrInfo code="PAYE" />
+            </span>
+          </label>
+        </div>
+      ) : null}
 
       {(vatRegistered || payeRegistered) && (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -305,7 +349,13 @@ export function CreateClientForm({
           ? isLtd
             ? "Looking up Companies House…"
             : "Saving…"
-          : "Create client"}
+          : isSaOnly && singleUser
+            ? "Save & continue to Self Assessment"
+            : isSaOnly
+              ? "Add Self Assessment filer"
+              : singleUser
+                ? "Create filer"
+                : "Create client"}
       </button>
     </form>
   );

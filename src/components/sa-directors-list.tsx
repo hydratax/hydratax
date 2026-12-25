@@ -69,9 +69,13 @@ function identifiersLine(nino: string | null | undefined, utr: string | null | u
 export function SaDirectorsList({
   directors,
   soleTraders,
+  singleUser = false,
+  saUnlocked = true,
 }: {
   directors: DirectorRow[];
   soleTraders: SoleTrader[];
+  singleUser?: boolean;
+  saUnlocked?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [filterId, setFilterId] = useState("all");
@@ -204,36 +208,100 @@ export function SaDirectorsList({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          className="input max-w-md"
-          placeholder="Search name, NINO, Personal UTR…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
+      {!singleUser ? (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="search"
+              className="input max-w-md"
+              placeholder="Search name, NINO, Personal UTR…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
 
-      <DeskFilterBar
-        label="Progress"
-        prefs={filterPrefs.prefs}
-        selectedId={filterId}
-        counts={counts}
-        onSelect={setFilterId}
-        onSetColor={filterPrefs.setColor}
-        onSetLabel={filterPrefs.setLabel}
-        onHide={filterPrefs.hideFilter}
-        onShow={filterPrefs.showFilter}
-        onDelete={filterPrefs.deleteFilter}
-        onAdd={filterPrefs.addFilter}
-      />
+          <DeskFilterBar
+            label="Progress"
+            prefs={filterPrefs.prefs}
+            selectedId={filterId}
+            counts={counts}
+            onSelect={setFilterId}
+            onSetColor={filterPrefs.setColor}
+            onSetLabel={filterPrefs.setLabel}
+            onHide={filterPrefs.hideFilter}
+            onShow={filterPrefs.showFilter}
+            onDelete={filterPrefs.deleteFilter}
+            onAdd={filterPrefs.addFilter}
+          />
+        </>
+      ) : null}
 
       {empty ? (
-        <p className="py-10 text-center text-ink-soft">
-          {query.trim() || activeMapsTo !== "all"
-            ? "No people match this filter."
-            : "No Self Assessment people yet. Add a sole trader client, or open a limited company and fetch Companies House."}
-        </p>
+        singleUser ? (
+          <div data-tour="sa-start-card" className="panel space-y-6 p-6 md:p-8">
+            <div>
+              <h2 className="display text-2xl text-ink">
+                Let’s get your Self Assessment started
+              </h2>
+              <p className="mt-1.5 max-w-2xl text-sm text-ink-soft">
+                First time filing? No problem — follow these three simple steps
+                and we’ll calculate your tax automatically before you submit.
+              </p>
+            </div>
+            <ol className="grid gap-4 sm:grid-cols-3">
+              <li className="rounded-xl border border-line bg-white p-4">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-sea/10 text-xs font-bold text-sea">
+                  1
+                </span>
+                <p className="mt-3 font-semibold text-ink">
+                  Add your personal details
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                  Enter your name, National Insurance number, and Personal UTR.
+                </p>
+              </li>
+              <li className="rounded-xl border border-line bg-white p-4">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-sea/10 text-xs font-bold text-sea">
+                  2
+                </span>
+                <p className="mt-3 font-semibold text-ink">
+                  Enter income &amp; expenses
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                  Add employment, self-employment, dividends, or property — or
+                  upload your bank statement.
+                </p>
+              </li>
+              <li className="rounded-xl border border-line bg-white p-4">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-sea/10 text-xs font-bold text-sea">
+                  3
+                </span>
+                <p className="mt-3 font-semibold text-ink">
+                  Review &amp; submit to HMRC
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                  Check your instant SA302 tax calculation and file directly
+                  with HMRC.
+                </p>
+              </li>
+            </ol>
+            <div>
+              <PendingLink
+                href={saUnlocked ? "/clients/new?desk=sa" : "/pricing#self-assessment"}
+                className="btn btn-primary"
+                pendingLabel="Opening…"
+              >
+                {saUnlocked ? "Start my Self Assessment →" : "Upgrade to Start →"}
+              </PendingLink>
+            </div>
+          </div>
+        ) : (
+          <p className="py-10 text-center text-ink-soft">
+            {query.trim() || activeMapsTo !== "all"
+              ? "No people match this filter."
+              : "No Self Assessment people yet. Add a sole trader client, or open a limited company and fetch Companies House."}
+          </p>
+        )
       ) : null}
 
       {filteredDirectors.length > 0 ? (

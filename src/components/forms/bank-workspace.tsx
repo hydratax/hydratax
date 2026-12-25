@@ -14,6 +14,7 @@ import {
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { FormErrorBanner } from "@/components/forms/form-error-banner";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { messageFromUnknown } from "@/lib/action-error";
 import { BankCategorisedView } from "@/components/forms/bank-categorised-view";
 import { recategoriseBankTransactions } from "@/server/actions/bank-recategorise";
@@ -101,6 +102,7 @@ export function BankWorkspace({
   const [openBankKey, setOpenBankKey] = useState<string | null>(null);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [pending, start] = useTransition();
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   function resolvedBankName(filename?: string | null) {
     const typed = bankName.trim();
@@ -732,25 +734,7 @@ export function BankWorkspace({
                   type="button"
                   className="btn btn-secondary text-sm"
                   disabled={pending}
-                  onClick={() => {
-                    if (
-                      !window.confirm(
-                        "Clear all bank transactions for this client? You can re-import afterwards.",
-                      )
-                    ) {
-                      return;
-                    }
-                    start(async () => {
-                      setErr(null);
-                      const res = await clearBankTransactions(clientId);
-                      if (!res.ok) {
-                        setErr(res.error);
-                        return;
-                      }
-                      setMsg(`Cleared ${res.removed} lines.`);
-                      router.refresh();
-                    });
-                  }}
+                  onClick={() => setConfirmClearAll(true)}
                 >
                   Clear all
                 </button>
@@ -808,6 +792,28 @@ export function BankWorkspace({
           </div>
         </details>
       ) : null}
+      <ConfirmDialog
+        open={confirmClearAll}
+        title="Clear all bank transactions"
+        message="Clear all bank transactions for this client? You can re-import afterwards."
+        confirmLabel="Clear all"
+        destructive
+        busy={pending}
+        onCancel={() => setConfirmClearAll(false)}
+        onConfirm={() => {
+          start(async () => {
+            setErr(null);
+            const res = await clearBankTransactions(clientId);
+            setConfirmClearAll(false);
+            if (!res.ok) {
+              setErr(res.error);
+              return;
+            }
+            setMsg(`Cleared ${res.removed} lines.`);
+            router.refresh();
+          });
+        }}
+      />
     </div>
   );
 }

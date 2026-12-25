@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Fraunces, Inter, Source_Serif_4 } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
@@ -5,6 +6,8 @@ import { isClerkConfigured } from "@/lib/env";
 import { defaultMetadata } from "@/lib/seo";
 import { NavPendingReset } from "@/components/nav-pending-reset";
 import { BookDemoFab } from "@/components/demo/book-demo-fab";
+import { GoogleTags } from "@/components/analytics/google-tags";
+import { RouteLoaderOverlay } from "@/components/ui/route-loader-overlay";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -69,7 +72,11 @@ export default function RootLayout({
         className={`${dmSans.variable} ${fraunces.variable} ${sourceSerif.variable} ${payeDigits.variable} antialiased`}
         suppressHydrationWarning
       >
+        <GoogleTags />
         <NavPendingReset />
+        <Suspense fallback={null}>
+          <RouteLoaderOverlay />
+        </Suspense>
         {children}
         <BookDemoFab />
       </body>

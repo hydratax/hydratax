@@ -256,9 +256,6 @@ function isStripeReady() {
 
 async function maybeSendSubscriptionWelcome(record: CheckoutRecord) {
   if (record.planKey.startsWith("companies-house:")) return;
-  if (record.mode === "payment" && !record.planKey.startsWith("practice:")) {
-    return;
-  }
   const to = record.customerEmail?.trim();
   if (!to) return;
   try {

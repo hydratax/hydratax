@@ -3,6 +3,9 @@ import Link from "next/link";
 import { LandingHeader } from "@/components/landing/landing-header";
 import { DynamicHero } from "@/components/landing/dynamic-hero";
 import { ServiceCards } from "@/components/landing/service-cards";
+import { ProductCanvases } from "@/components/landing/product-canvases";
+import { EcosystemCanvas } from "@/components/landing/ecosystem-canvas";
+import { SecurityShowcase } from "@/components/landing/security-showcase";
 import { HowItWorks } from "@/components/landing/how-it-works";
 import { FeaturesAndDifference } from "@/components/landing/features-and-difference";
 import { ReviewsCarousel } from "@/components/landing/reviews-carousel";
@@ -20,25 +23,29 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title:
-    "HydraTax — UK accounting software for CT600, MTD VAT, bookkeeping & Companies House",
+    "HydraTax | File UK Self Assessment (SA100) Online Before 31 Jan 2027 | 50% Off",
   description:
-    "HydraTax helps UK accountants and small limited companies file CT600, MTD VAT returns, Self Assessment, PAYE, confirmation statements and year-end accounts from one practice desk.",
+    "Submit your 2025–26 UK Self Assessment tax return yourself in minutes without an accountant, with instant SA302 calculation, direct HMRC filing, and 50% New Year 2027 discount with code NEWYEAR27 until 31 January 2027. Also built for UK accountants (CT600, MTD VAT, PAYE & Companies House).",
   keywords: [
+    "Self Assessment tax return UK",
+    "file Self Assessment online",
+    "Self Assessment deadline 31 January 2027",
+    "SA100 online filing",
+    "Self Assessment software UK",
+    "submit tax return without accountant",
+    "SA302 tax calculation",
+    "avoid HMRC £100 late filing penalty",
     "HydraTax",
     "UK accounting software",
-    "accounting software for small business",
-    "bookkeeping software UK",
     "CT600 software",
     "MTD VAT software",
-    "confirmation statement filing",
-    "practice management tax software",
-    "accountant reviews HydraTax",
   ],
   alternates: { canonical: "/" },
   openGraph: {
-    title: "HydraTax — UK accounting, tax and Companies House software",
+    title:
+      "HydraTax | File UK Self Assessment Online (50% Off Until 31 Jan 2027)",
     description:
-      "File CT600, MTD VAT, payroll, confirmation statements and accounts in one place.",
+      "File your 2025–26 Self Assessment (SA100) directly with HMRC in minutes. Use code NEWYEAR27 for 50% off until 31 January 2027.",
     url: "/",
     type: "website",
     images: [
@@ -87,13 +94,16 @@ export default async function HomePage() {
       <LandingHeader />
       <DynamicHero />
 
+      <ProductCanvases />
       <ServiceCards />
+      <EcosystemCanvas />
       <HowItWorks />
+      <SecurityShowcase />
       <FeaturesAndDifference />
       <ReviewsCarousel />
       <FeatureRoadmapTeaser />
 
-      <section className="border-t border-line bg-white/70">
+      <section className="bg-white">
         <div className="mx-auto max-w-6xl px-4 py-14 md:px-6">
           <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
             Guides
@@ -103,7 +113,7 @@ export default async function HomePage() {
           </h2>
           <p className="mt-3 max-w-2xl text-ink-soft">
             New to CT600, Making Tax Digital or confirmation statements? Start
-            here — then file from the same desk.
+            here, then file from the same desk.
           </p>
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {BLOG_POSTS.slice(0, 3).map((post) => (
@@ -132,7 +142,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="border-t border-line bg-sand/40">
+      <section className="bg-white">
         <div className="mx-auto max-w-6xl px-4 py-14 md:px-6">
           <h2 className="display text-3xl text-ink md:text-4xl">
             Built for who you are
@@ -142,7 +152,7 @@ export default async function HomePage() {
               <h3 className="display text-2xl text-ink">Accountants & practices</h3>
               <p className="mt-2 text-sm leading-relaxed text-ink-soft">
                 Multi-client deadlines, staff-safe guided submit, and every HMRC
-                filing on one desk — CT600, VAT, SA, PAYE, plus Companies House.
+                filing on one desk: CT600, VAT, SA, PAYE, plus Companies House.
               </p>
               <Link
                 href="/pricing#practice"

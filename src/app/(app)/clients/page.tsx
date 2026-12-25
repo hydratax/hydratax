@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { listClients } from "@/server/actions/clients";
+import { getPracticeEntitlements } from "@/server/actions/account";
 import { ClientsList, type ClientListItem } from "@/components/clients-list";
 import {
   PayrollClientsList,
@@ -127,7 +128,13 @@ export default async function ClientsPage({ searchParams }: Props) {
   // Do not call Companies House on list load — that blocked every navigation.
   // Use the Refresh Companies House button when a live pull is needed.
 
-  const clients = await listClients();
+  const [clients, entitlements] = await Promise.all([
+    listClients(),
+    getPracticeEntitlements(),
+  ]);
+  const isSingleUser =
+    entitlements.orgType !== "practice" &&
+    !entitlements.modules.includes("practice_desk");
   const peers = clients.map((c) => ({ id: c.id, name: c.name }));
 
   if (desk === "partnership") {
@@ -196,41 +203,71 @@ export default async function ClientsPage({ searchParams }: Props) {
 
   if (desk === "sa") {
     const { directors, soleTraders } = await loadSaDeskRows(clients);
+    const hasProfile = directors.length > 0 || soleTraders.length > 0;
+    const saUnlocked = entitlements.modules.includes("self_assessment");
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
-              Practice
-            </p>
+            {!isSingleUser ? (
+              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
+                Practice
+              </p>
+            ) : null}
             <h1 className="display mt-1 text-4xl text-ink md:text-5xl">
               {meta.title}
             </h1>
-            <p className="mt-1 text-ink-soft">{meta.subtitle}</p>
+            <p className="mt-1 text-ink-soft">
+              {isSingleUser
+                ? "We’ll guide you step by step through your 2025–26 Self Assessment tax return and submit it directly to HMRC."
+                : meta.subtitle}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link
-              href="/clients?desk=partnership"
-              className="btn btn-secondary text-sm"
-            >
-              Partnerships (SA800)
-            </Link>
-            <Link
-              href="/clients/bulk-email?desk=sa"
-              className="btn btn-secondary text-sm"
-            >
-              Bulk email
-            </Link>
-            <Link href="/clients/import" className="btn btn-secondary text-sm">
-              Import Excel
-            </Link>
-            <Link href="/clients/new?desk=sa" className="btn btn-primary text-sm">
-              Add client
-            </Link>
+            {!isSingleUser ? (
+              <>
+                <Link
+                  href="/clients?desk=partnership"
+                  className="btn btn-secondary text-sm"
+                >
+                  Partnerships (SA800)
+                </Link>
+                <Link
+                  href="/clients/bulk-email?desk=sa"
+                  className="btn btn-secondary text-sm"
+                >
+                  Bulk email
+                </Link>
+                <Link
+                  href="/clients/import"
+                  className="btn btn-secondary text-sm"
+                >
+                  Import Excel
+                </Link>
+                <Link
+                  href="/clients/new?desk=sa"
+                  className="btn btn-primary text-sm"
+                >
+                  Add client
+                </Link>
+              </>
+            ) : hasProfile ? (
+              <Link
+                href={saUnlocked ? "/clients/new?desk=sa" : "/pricing#self-assessment"}
+                className="btn btn-primary text-sm"
+              >
+                {saUnlocked ? "Add filer" : "Upgrade to Start"}
+              </Link>
+            ) : null}
           </div>
         </div>
 
-        <SaDirectorsList directors={directors} soleTraders={soleTraders} />
+        <SaDirectorsList
+          directors={directors}
+          soleTraders={soleTraders}
+          singleUser={isSingleUser}
+          saUnlocked={saUnlocked}
+        />
       </div>
     );
   }
@@ -340,28 +377,76 @@ export default async function ClientsPage({ searchParams }: Props) {
     ((saDesk?.directors.length ?? 0) > 0 ||
       (saDesk?.soleTraders.length ?? 0) > 0);
 
+  const singleUserSubtitle =
+    desk === "vat"
+      ? "Connect your business and submit your MTD VAT returns directly to HMRC."
+      : desk === "ct600"
+        ? "Prepare your company accounts and submit your CT600 Corporation Tax return to HMRC."
+        : desk === "payroll"
+          ? "Run your payroll and submit FPS & EPS reports directly to HMRC."
+          : meta.subtitle;
+
+  const singleUserAddLabel =
+    desk === "vat"
+      ? entitlements.modules.includes("vat")
+        ? "Add filer"
+        : "Upgrade to Start"
+      : desk === "ct600"
+        ? entitlements.modules.includes("corporation_tax")
+          ? "Add filer"
+          : "Upgrade to Start"
+        : desk === "payroll"
+          ? entitlements.modules.includes("payroll")
+            ? "Add filer"
+            : "Upgrade to Start"
+          : entitlements.hasAnyPaid
+            ? "Add filer"
+            : "Upgrade to Start";
+
+  const singleUserAddHref =
+    desk === "vat" && !entitlements.modules.includes("vat")
+      ? "/pricing#vat"
+      : desk === "ct600" && !entitlements.modules.includes("corporation_tax")
+        ? "/pricing#ct600"
+        : desk === "payroll" && !entitlements.modules.includes("payroll")
+          ? "/pricing#payroll"
+          : addClientHref;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
-            Practice
-          </p>
+          {!isSingleUser ? (
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
+              Practice
+            </p>
+          ) : null}
           <h1 className="display mt-1 text-4xl text-ink md:text-5xl">
             {meta.title}
           </h1>
-          <p className="mt-1 text-ink-soft">{meta.subtitle}</p>
+          <p className="mt-1 text-ink-soft">
+            {isSingleUser ? singleUserSubtitle : meta.subtitle}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {showCompaniesHouseRefresh ? <RefreshCompaniesHouseButton /> : null}
-          <Link href={bulkEmailHref} className="btn btn-secondary">
-            Bulk email
-          </Link>
-          <Link href="/clients/import" className="btn btn-secondary">
-            Import Excel
-          </Link>
-          <Link href={addClientHref} className="btn btn-primary">
-            Add client
+          {showCompaniesHouseRefresh && !isSingleUser ? (
+            <RefreshCompaniesHouseButton />
+          ) : null}
+          {!isSingleUser ? (
+            <>
+              <Link href={bulkEmailHref} className="btn btn-secondary">
+                Bulk email
+              </Link>
+              <Link href="/clients/import" className="btn btn-secondary">
+                Import Excel
+              </Link>
+            </>
+          ) : null}
+          <Link
+            href={isSingleUser ? singleUserAddHref : addClientHref}
+            className="btn btn-primary"
+          >
+            {isSingleUser ? singleUserAddLabel : "Add client"}
           </Link>
         </div>
       </div>

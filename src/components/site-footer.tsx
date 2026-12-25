@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { LEGAL_COMPANY } from "@/lib/legal";
 import { PRACTICE_TRIAL } from "@/lib/trial";
+import { CookieSettingsButton } from "@/components/analytics/consent-manager";
 
 const COLUMNS = [
   {
@@ -105,7 +106,7 @@ export function SiteFooter() {
               </span>
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-ink-soft">
-              Built by UK accountants — easier tax for everyone. CT600, MTD VAT,
+              Built by UK accountants. Easier tax for everyone. CT600, MTD VAT,
               Self Assessment, PAYE and Companies House in one calm desk.
             </p>
             <p className="mt-3 max-w-xs text-xs leading-relaxed text-ink-soft/80">
@@ -165,6 +166,7 @@ export function SiteFooter() {
             <Link href="/legal/cookies" className="hover:text-sea">
               Cookies
             </Link>
+            <CookieSettingsButton className="cursor-pointer bg-transparent p-0 hover:text-sea" />
             <Link href="/legal/dpa" className="hover:text-sea">
               DPA
             </Link>

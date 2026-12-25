@@ -58,11 +58,15 @@ const fmt = (n: number) =>
 /** Approximate SA302-style calculation (estimate before submit). Uses draft.taxYear rates. */
 export function calculateSa302(d: Sa100Draft): Sa302Result {
   const R = ratesForTaxYear(d.taxYear);
-  const employmentIncome = d.employments.reduce((s, e) => {
-    const gross = e.pay + e.tips + employmentBenefitsTotal(e);
-    return s + Math.max(0, gross - employmentExpensesTotal(e));
-  }, 0);
-  const employmentTax = d.employments.reduce((s, e) => s + e.taxTakenOff, 0);
+  const employmentIncome = d.hasEmployment
+    ? d.employments.reduce((s, e) => {
+        const gross = e.pay + e.tips + employmentBenefitsTotal(e);
+        return s + Math.max(0, gross - employmentExpensesTotal(e));
+      }, 0)
+    : 0;
+  const employmentTax = d.hasEmployment
+    ? d.employments.reduce((s, e) => s + e.taxTakenOff, 0)
+    : 0;
 
   const seExpenseTotal = (() => {
     const broken = seExpensesBreakdownTotal(d);
@@ -81,13 +85,15 @@ export function calculateSa302(d: Sa100Draft): Sa302Result {
     const broken = seDisallowableBreakdownTotal(d);
     return broken > 0 ? broken : d.seDisallowableTotal;
   })();
-  const seProfit = Math.max(
-    0,
-    seIncome -
-      Math.max(0, seExpenseTotal - seDisallowable) -
-      seCaTotal -
-      d.seTradingAllowance,
-  );
+  const seProfit = d.hasSelfEmployment
+    ? Math.max(
+        0,
+        seIncome -
+          Math.max(0, seExpenseTotal - seDisallowable) -
+          seCaTotal -
+          d.seTradingAllowance,
+      )
+    : 0;
   const propExpenseTotal = (() => {
     const broken = propExpensesBreakdownTotal(d);
     return broken > 0 ? broken : d.propExpenses;
@@ -98,15 +104,17 @@ export function calculateSa302(d: Sa100Draft): Sa302Result {
     d.propLeasePremiums +
     d.propReversePremiums +
     d.propBalancingCharges;
-  const propertyProfit = Math.max(
-    0,
-    propIncome -
-      d.propIncomeAllowance -
-      propExpenseTotal -
-      d.propPrivateUse -
-      propCapitalAllowancesTotal(d) -
-      d.propRentARoomExempt,
-  );
+  const propertyProfit = d.hasUkProperty
+    ? Math.max(
+        0,
+        propIncome -
+          d.propIncomeAllowance -
+          propExpenseTotal -
+          d.propPrivateUse -
+          propCapitalAllowancesTotal(d) -
+          d.propRentARoomExempt,
+      )
+    : 0;
   // Residential finance costs (box 44) give tax reduction, not a profit deduction —
   // kept on the draft for SA105; basic 20% relief approximated below after income tax.
 
@@ -318,7 +326,9 @@ export function calculateSa302(d: Sa100Draft): Sa302Result {
   const residentialFinanceRelief = r2(
     Math.min(
       incomeTax,
-      (d.propFinanceCosts + d.propFinanceCostsBroughtForward) * 0.2,
+      (d.hasUkProperty
+        ? d.propFinanceCosts + d.propFinanceCostsBroughtForward
+        : 0) * 0.2,
     ),
   );
   if (residentialFinanceRelief > 0) {
@@ -403,7 +413,7 @@ export function calculateSa302(d: Sa100Draft): Sa302Result {
 
   const taxDeducted = r2(
     employmentTax +
-      d.seTaxTakenOff +
+      (d.hasSelfEmployment ? d.seTaxTakenOff : 0) +
       d.seCisDeductions +
       d.propTaxTakenOff +
       d.dividendsForeignTax +

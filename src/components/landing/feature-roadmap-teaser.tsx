@@ -4,7 +4,7 @@ export function FeatureRoadmapTeaser() {
   return (
     <section
       id="roadmap"
-      className="relative overflow-hidden border-t border-line"
+      className="relative overflow-hidden bg-white"
     >
       <div
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,rgba(15,118,110,0.12),transparent_55%),radial-gradient(ellipse_at_90%_80%,rgba(217,119,6,0.08),transparent_50%)]"
@@ -15,11 +15,11 @@ export function FeatureRoadmapTeaser() {
           Built with accountants
         </p>
         <h2 className="display mt-3 max-w-2xl text-3xl text-ink md:text-5xl">
-          The UK’s most user-friendly practice desk — shaped by your votes
+          The UK’s most user-friendly practice desk, shaped by your votes
         </h2>
         <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-soft md:text-lg">
           Request the feature your firm needs. Other practices upvote. We ship
-          what rises — so HydraTax stays easy for the people who live in it
+          what rises, so HydraTax stays easy for the people who live in it
           every day.
         </p>
         <div className="mt-8 flex flex-wrap items-center gap-3">

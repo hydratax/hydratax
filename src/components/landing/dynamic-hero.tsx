@@ -1,88 +1,266 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-
-const FILINGS = [
-  { name: "VAT return", period: "Q3 2025", state: "Ready to file" },
-  { name: "Corporation Tax", period: "Year ended 31 Mar 2025", state: "In progress" },
-  { name: "PAYE · FPS", period: "Due this Friday", state: "Queued" },
-  { name: "Self Assessment", period: "Tax year 2024–25", state: "Open" },
-] as const;
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 export function DynamicHero() {
-  const [active, setActive] = useState(0);
+  const router = useRouter();
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef(false);
+  const startXRef = useRef(0);
+  const maxDragRef = useRef(0);
+  const [dragX, setDragX] = useState(0);
+  const [unlocked, setUnlocked] = useState(false);
 
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setActive((i) => (i + 1) % FILINGS.length);
-    }, 3200);
-    return () => window.clearInterval(id);
-  }, []);
+  const THUMB = 48;
+  const PAD = 6;
+
+  function goCreateAccount() {
+    if (unlocked) return;
+    setUnlocked(true);
+    router.push("/create-account");
+  }
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (unlocked) return;
+    const track = trackRef.current;
+    if (!track) return;
+    draggingRef.current = true;
+    startXRef.current = e.clientX - dragX;
+    maxDragRef.current = Math.max(0, track.clientWidth - THUMB - PAD * 2);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!draggingRef.current || unlocked) return;
+    const next = Math.max(
+      0,
+      Math.min(maxDragRef.current, e.clientX - startXRef.current),
+    );
+    setDragX(next);
+    if (maxDragRef.current > 0 && next >= maxDragRef.current * 0.78) {
+      draggingRef.current = false;
+      setDragX(maxDragRef.current);
+      goCreateAccount();
+    }
+  }
+
+  function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    // Tap / short click also opens create-account smoothly
+    if (dragX < 8) {
+      const max = trackRef.current
+        ? Math.max(0, trackRef.current.clientWidth - THUMB - PAD * 2)
+        : 200;
+      setDragX(max);
+      window.setTimeout(goCreateAccount, 220);
+    } else {
+      setDragX(0);
+    }
+  }
+
+  const ratio =
+    maxDragRef.current > 0 ? Math.min(1, dragX / maxDragRef.current) : 0;
 
   return (
-    <section className="hero-lumen relative overflow-x-clip">
-      <div className="hero-lumen__grid" aria-hidden />
-      <div className="hero-lumen__aurora" aria-hidden />
-      <div className="hero-lumen__beam" aria-hidden />
+    <section
+      style={{ backgroundColor: "#ffffff" }}
+      className="relative overflow-x-clip"
+    >
+      {/* Glossy pearlescent light sheen + ultra-subtle grid on pure white */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          inset: 0,
+          backgroundImage:
+            "radial-gradient(65% 50% at 50% -5%, rgba(15, 118, 110, 0.09) 0%, rgba(255, 255, 255, 0) 70%), radial-gradient(40% 35% at 85% 20%, rgba(14, 165, 233, 0.06) 0%, transparent 70%), linear-gradient(to right, rgba(15, 23, 42, 0.028) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 23, 42, 0.028) 1px, transparent 1px)",
+          backgroundSize: "100% 100%, 100% 100%, 56px 56px, 56px 56px",
+          maskImage:
+            "radial-gradient(ellipse 80% 70% at 50% 35%, #000 35%, transparent 100%)",
+          WebkitMaskImage:
+            "radial-gradient(ellipse 80% 70% at 50% 35%, #000 35%, transparent 100%)",
+          pointerEvents: "none",
+        }}
+      />
 
-      <div className="relative z-10 mx-auto grid min-h-[calc(100svh-7rem)] max-w-6xl items-center gap-14 px-4 pb-20 pt-10 md:px-6 md:pt-12 lg:grid-cols-[1fr_minmax(0,26rem)] lg:gap-16">
-        <div className="max-w-xl">
-          <p className="animate-rise hero-lumen__brand display text-[clamp(2.85rem,7.5vw,4.85rem)] font-semibold tracking-tight text-ink">
-            HydraTax
-          </p>
-          <h1 className="animate-rise-delay mt-5 text-[clamp(1.4rem,3.2vw,1.95rem)] font-semibold leading-snug tracking-tight text-ink">
-            Built by UK accountants —{" "}
-            <span className="text-sea">easier tax for everyone</span>
-          </h1>
-          <p className="animate-rise-late mt-4 max-w-md text-base leading-relaxed text-ink-soft md:text-[1.05rem]">
-            We live the desk, so we built the calm way to file — VAT, Corporation
-            Tax, PAYE and Self Assessment in one place, without the tangle.
-          </p>
+      <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 py-16 text-center sm:px-6 md:py-24">
+        <p
+          style={{
+            color: "#0f766e",
+            letterSpacing: "0.14em",
+            background: "linear-gradient(180deg, #ffffff 0%, #f1f7f6 100%)",
+            border: "1px solid rgba(15, 118, 110, 0.2)",
+            boxShadow:
+              "inset 0 1px 0 rgba(255,255,255,0.95), 0 6px 18px -10px rgba(15,118,110,0.3)",
+          }}
+          className="rounded-full px-4 py-1.5 text-[11px] font-bold uppercase sm:text-xs"
+        >
+          HydraTax · UK Tax &amp; Accounting Software
+        </p>
 
-          <div className="animate-rise-late mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Link
-              href="/create-account"
-              className="btn btn-primary w-full justify-center sm:w-auto"
+        <h1
+          style={{
+            fontSize: "clamp(2.35rem, 6vw, 4.5rem)",
+            lineHeight: 1.06,
+            letterSpacing: "-0.03em",
+          }}
+          className="display mt-5 font-semibold text-ink"
+        >
+          <span className="block">Built by UK accountants.</span>
+          <span style={{ color: "#0f766e" }} className="block">
+            Easier tax for everyone.
+          </span>
+        </h1>
+
+        <p className="mt-6 max-w-xl text-sm leading-relaxed text-ink-soft sm:text-base md:text-lg">
+          We live the desk, so we built a calmer way to file VAT, Corporation
+          Tax, PAYE and Self Assessment in one place, without the tangle.
+        </p>
+
+        {/* Single sleek swipeable (and clickable) CTA */}
+        <div className="mt-10 flex w-full justify-center">
+          <div
+            ref={trackRef}
+            role="button"
+            tabIndex={0}
+            data-tour="hero-cta"
+            aria-label="Slide or click to start filing free"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                goCreateAccount();
+              }
+            }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            style={{
+              position: "relative",
+              width: "min(320px, 100%)",
+              height: "62px",
+              padding: `${PAD}px`,
+              borderRadius: "9999px",
+              background:
+                "linear-gradient(180deg, #ffffff 0%, #f1f7f6 55%, #e6f2f0 100%)",
+              border: "1.5px solid rgba(15, 118, 110, 0.28)",
+              boxShadow:
+                "inset 0 2px 3px rgba(255, 255, 255, 0.98), inset 0 -2px 4px rgba(15, 118, 110, 0.08), 0 18px 40px -14px rgba(15, 118, 110, 0.3)",
+              userSelect: "none",
+              touchAction: "pan-y",
+              cursor: "pointer",
+            }}
+            className="flex items-center overflow-hidden"
+          >
+            {/* Specular top glass highlight */}
+            <div
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                top: "2px",
+                left: "16px",
+                right: "16px",
+                height: "44%",
+                borderRadius: "9999px",
+                background:
+                  "linear-gradient(180deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 100%)",
+                pointerEvents: "none",
+              }}
+            />
+
+            {/* Soft emerald glass trail behind thumb */}
+            <div
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                inset: `${PAD}px`,
+                width: `${THUMB + dragX}px`,
+                borderRadius: "9999px",
+                background:
+                  "linear-gradient(90deg, rgba(15, 118, 110, 0.22) 0%, rgba(20, 184, 166, 0.14) 100%)",
+                transition: draggingRef.current ? "none" : "width 240ms ease",
+                pointerEvents: "none",
+              }}
+            />
+
+            {/* Glossy emerald circular thumb */}
+            <div
+              style={{
+                position: "relative",
+                zIndex: 2,
+                width: `${THUMB}px`,
+                height: `${THUMB}px`,
+                borderRadius: "9999px",
+                background:
+                  "linear-gradient(180deg, #16a394 0%, #0f766e 55%, #0b5d56 100%)",
+                color: "#ffffff",
+                transform: `translateX(${dragX}px)`,
+                transition: draggingRef.current
+                  ? "none"
+                  : "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)",
+                boxShadow:
+                  "inset 0 1.5px 2px rgba(255, 255, 255, 0.55), 0 8px 18px -6px rgba(15, 118, 110, 0.65)",
+              }}
+              className="flex shrink-0 items-center justify-center"
             >
-              Get Started For Free
-            </Link>
-            <Link
-              href="/pricing"
-              className="btn btn-secondary w-full justify-center sm:w-auto"
+              {unlocked ? (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              ) : (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="13 6 19 12 13 18" />
+                </svg>
+              )}
+            </div>
+
+            {/* Centered crisp ink label */}
+            <span
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                paddingLeft: `${THUMB + 10}px`,
+                paddingRight: "20px",
+                textAlign: "center",
+                color: "#0f172a",
+                opacity: Math.max(0.15, 1 - ratio * 1.15),
+                fontSize: "0.92rem",
+                fontWeight: 700,
+                letterSpacing: "0.01em",
+                pointerEvents: "none",
+              }}
             >
-              See pricing
-            </Link>
+              {unlocked ? "Opening workspace…" : "Slide to start filing free"}
+            </span>
           </div>
-
-          <p className="animate-rise-late mt-8 text-sm text-ink-soft">
-            VAT · Corporation Tax · PAYE · Self Assessment
-          </p>
-        </div>
-
-        <div className="hero-lumen__preview animate-rise-late" aria-hidden>
-          <div className="hero-lumen__preview-bar">
-            <span className="hero-lumen__preview-dots" />
-            <span className="hero-lumen__preview-title">Your filings</span>
-          </div>
-          <ul className="hero-lumen__preview-list">
-            {FILINGS.map((row, i) => (
-              <li
-                key={row.name}
-                className={
-                  i === active
-                    ? "hero-lumen__preview-row is-active"
-                    : "hero-lumen__preview-row"
-                }
-              >
-                <div>
-                  <p className="hero-lumen__preview-name">{row.name}</p>
-                  <p className="hero-lumen__preview-period">{row.period}</p>
-                </div>
-                <span className="hero-lumen__preview-state">{row.state}</span>
-              </li>
-            ))}
-          </ul>
         </div>
       </div>
     </section>

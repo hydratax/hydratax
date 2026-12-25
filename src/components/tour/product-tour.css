@@ -1,0 +1,200 @@
+/* ─── Captivating Modern HydraTax Product Tour Theme (loaded after driver.css) ─── */
+
+@keyframes hydraTourPop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.driver-popover.hydratax-tour-popover {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 118, 110, 0.2) !important;
+  border-radius: 18px !important;
+  padding: 20px 22px 18px !important;
+  box-shadow:
+    0 24px 56px -14px rgba(4, 47, 46, 0.36),
+    0 8px 20px -6px rgba(15, 118, 110, 0.14) !important;
+  font-family: var(--font-dm-sans), system-ui, -apple-system, sans-serif !important;
+  max-width: 370px !important;
+  min-width: 290px !important;
+  overflow: hidden !important;
+  animation: hydraTourPop 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Emerald gradient accent bar along top edge */
+.driver-popover.hydratax-tour-popover::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #042f2e 0%, #0f766e 55%, #f59e0b 100%);
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-title {
+  font-family: var(--font-fraunces), Georgia, serif !important;
+  font-size: 1.18rem !important;
+  font-weight: 650 !important;
+  color: #042f2e !important;
+  line-height: 1.28 !important;
+  letter-spacing: -0.015em !important;
+  padding-right: 30px !important;
+  margin: 4px 0 0 !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-description {
+  font-family: var(--font-dm-sans), system-ui, sans-serif !important;
+  font-size: 0.9rem !important;
+  line-height: 1.6 !important;
+  color: #334155 !important;
+  margin-top: 10px !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-close-btn {
+  position: absolute !important;
+  top: 14px !important;
+  right: 14px !important;
+  width: 28px !important;
+  height: 28px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 9999px !important;
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  border: none !important;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-close-btn:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+  transform: scale(1.06) !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-footer {
+  margin-top: 18px !important;
+  padding-top: 14px !important;
+  border-top: 1px solid #eef2f6 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-progress-text {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 4px 10px !important;
+  border-radius: 9999px !important;
+  background: #f0fdfa !important;
+  border: 1px solid #99f6e4 !important;
+  color: #0f766e !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+  white-space: nowrap !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-navigation-btns {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-left: auto !important;
+}
+
+.driver-popover.hydratax-tour-popover .hydratax-tour-skip {
+  background: transparent !important;
+  border: none !important;
+  color: #64748b !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  padding: 6px 8px !important;
+  border-radius: 8px !important;
+  cursor: pointer !important;
+  text-shadow: none !important;
+  transition: color 150ms ease, background-color 150ms ease !important;
+}
+
+.driver-popover.hydratax-tour-popover .hydratax-tour-skip:hover {
+  color: #0f172a !important;
+  background: #f1f5f9 !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-prev-btn {
+  background: #ffffff !important;
+  color: #334155 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 9999px !important;
+  padding: 6px 12px !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  text-shadow: none !important;
+  cursor: pointer !important;
+  transition: background-color 150ms ease, border-color 150ms ease !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-prev-btn:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8 !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-next-btn {
+  background: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid #0f766e !important;
+  border-radius: 9999px !important;
+  padding: 7px 15px !important;
+  font-size: 0.82rem !important;
+  font-weight: 700 !important;
+  text-shadow: none !important;
+  box-shadow: 0 6px 16px -4px rgba(15, 118, 110, 0.45) !important;
+  cursor: pointer !important;
+  transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-next-btn:hover {
+  filter: brightness(1.06) !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 10px 20px -6px rgba(15, 118, 110, 0.55) !important;
+}
+
+.driver-popover.hydratax-tour-popover .driver-popover-arrow {
+  border-color: #ffffff !important;
+}
+
+/* Subtle emerald glow on the highlighted target element */
+.driver-active-element {
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.32) !important;
+  border-radius: 10px !important;
+}
+
+/* Bubbly "What's next?" guide card */
+.driver-popover.hydratax-whats-next-popover {
+  border-radius: 26px !important;
+  border: 2px solid rgba(15, 118, 110, 0.22) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f4fbf9 100%) !important;
+  box-shadow:
+    0 24px 48px -12px rgba(15, 118, 110, 0.24),
+    0 0 0 6px rgba(15, 118, 110, 0.08) !important;
+  padding: 20px 22px !important;
+}
+
+.driver-popover.hydratax-whats-next-popover .driver-popover-next-btn,
+.driver-popover.hydratax-whats-next-popover .driver-popover-prev-btn {
+  border-radius: 9999px !important;
+  padding: 8px 16px !important;
+}
+
+.driver-popover.hydratax-whats-next-popover .driver-popover-close-btn {
+  border-radius: 9999px !important;
+}

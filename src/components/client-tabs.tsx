@@ -79,6 +79,7 @@ export function ClientTabs({
   moduleAccesses = ["full"],
   clientType,
   unlockedPlanModules,
+  singleUser = false,
 }: {
   clientSlug: string;
   /** @deprecated Active tab is inferred from the URL */
@@ -87,6 +88,8 @@ export function ClientTabs({
   clientType?: string;
   /** Stripe plan modules — locked rails link to Pricing. */
   unlockedPlanModules?: ServiceModule[];
+  /** Individual / single-module filer — hide practice-only tabs and locked rails. */
+  singleUser?: boolean;
 }) {
   const pathname = usePathname();
   const active = activeTabFromPath(pathname, clientSlug);
@@ -122,14 +125,21 @@ export function ClientTabs({
     ) {
       return false;
     }
+    if (singleUser) {
+      // Single filers never see practice Invoices or locked modules they didn't buy.
+      if (tab.key === "invoices") return false;
+      if (!planAllows(tab.key)) return false;
+    }
     return canAccessModule(moduleAccesses, tabKeyToModule(tab.key));
   });
   const visibleBooks = booksItems.filter((tab) =>
     canAccessModule(moduleAccesses, tabKeyToModule(tab.key)),
   );
-  const visibleEngagement = engagementItems.filter((tab) =>
-    canAccessModule(moduleAccesses, tabKeyToModule(tab.key)),
-  );
+  const visibleEngagement = singleUser
+    ? []
+    : engagementItems.filter((tab) =>
+        canAccessModule(moduleAccesses, tabKeyToModule(tab.key)),
+      );
   const booksActive = visibleBooks.some((t) => t.key === active);
   const engagementActive = visibleEngagement.some((t) => t.key === active);
 
@@ -282,6 +292,7 @@ export function ClientTabs({
       className={`mb-7 border-b border-line pb-0 transition-opacity ${
         showPending ? "opacity-70" : ""
       }`}
+      data-tour="client-tabs"
       role="tablist"
       aria-label="Client workspace tabs"
       aria-busy={showPending ? true : undefined}

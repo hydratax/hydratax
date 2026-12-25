@@ -28,7 +28,7 @@ async function extractPdfTextLayer(data: Uint8Array): Promise<{
   pageCount: number;
 }> {
   const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const doc = await pdfjs.getDocument({ data }).promise;
   const pageCount = doc.numPages;
   const chunks: string[] = [];
@@ -56,7 +56,7 @@ async function ocrPdfPages(data: Uint8Array): Promise<{
   pageCount: number;
 }> {
   const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const { createWorker } = await import("tesseract.js");
   const { preprocessImageForOcr } = await import("@/lib/bank/ocr-preprocess");
   const doc = await pdfjs.getDocument({ data }).promise;
@@ -149,7 +149,7 @@ export async function extractStatementInBrowser(
 
   if (name.endsWith(".pdf") || type === "application/pdf") {
     const data = new Uint8Array(await file.arrayBuffer());
-    const layered = await extractPdfTextLayer(data);
+    const layered = await extractPdfTextLayer(data.slice());
     if (layered.text.replace(/\s+/g, "").length >= MIN_USEFUL_CHARS) {
       return {
         text: layered.text,
@@ -158,7 +158,7 @@ export async function extractStatementInBrowser(
       };
     }
     // Scanned / image-only PDF — OCR rendered pages (online-converter behaviour).
-    const ocr = await ocrPdfPages(data);
+    const ocr = await ocrPdfPages(data.slice());
     return {
       text: ocr.text,
       method: "ocr",

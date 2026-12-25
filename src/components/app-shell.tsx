@@ -3,6 +3,7 @@ import { requireSession } from "@/server/auth/session";
 import { isPlatformAdmin } from "@/server/auth/admin";
 import { isPresentationDemoMode } from "@/server/demo/presentation-mode";
 import { getUnreadTaskAndChatCount } from "@/server/actions/tasks";
+import { getPracticeEntitlements } from "@/server/actions/account";
 import { AppShellHeader } from "@/components/app-shell-header";
 import { DeskBackButton } from "@/components/desk-back-button";
 import { LearnerbeeCoachBubble } from "@/components/learnerbee/coach-bubble";
@@ -16,13 +17,17 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
     session.moduleAccesses.length === 1 &&
     session.moduleAccesses[0] === "admin";
   const admin = isPlatformAdmin(session.email);
-  const [presentationDemo, unread] = await Promise.all([
+  const [presentationDemo, unread, entitlements] = await Promise.all([
     admin ? isPresentationDemoMode() : Promise.resolve(false),
     getUnreadTaskAndChatCount().catch(() => ({ tasks: 0, chat: 0, total: 0 })),
+    getPracticeEntitlements().catch(() => null),
   ]);
+  const isSingleUser =
+    !presentationDemo &&
+    !(entitlements?.modules.includes("practice_desk") ?? false);
 
   /** Filing rails — filtered to the modules this user has access to. */
-  const serviceItems = isAdminTasksOnly
+  const serviceItems = isAdminTasksOnly || isSingleUser
     ? []
     : [
         { href: "/filings", label: "Overview" },
@@ -79,8 +84,11 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         }
         unreadTasksCount={unread.total}
         userEmail={session.email}
-        canManageTeam={full}
-        canViewLogs={session.role === "owner" || session.role === "admin"}
+        canManageTeam={full && !isSingleUser}
+        canViewLogs={
+          !isSingleUser && (session.role === "owner" || session.role === "admin")
+        }
+        singleUser={isSingleUser}
         platformAdmin={admin}
         presentationDemo={presentationDemo}
       />
@@ -88,10 +96,12 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         <DeskBackButton />
         {children}
       </main>
-      <TeamChatBubble
-        currentUserId={session.userId}
-        initialUnreadCount={unread.chat}
-      />
+      {!isSingleUser ? (
+        <TeamChatBubble
+          currentUserId={session.userId}
+          initialUnreadCount={unread.chat}
+        />
+      ) : null}
       <LearnerbeeCoachBubble />
     </div>
   );

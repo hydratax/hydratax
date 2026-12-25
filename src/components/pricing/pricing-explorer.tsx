@@ -124,7 +124,7 @@ export function PricingExplorer({
     [activeId],
   );
 
-  function checkout(key: string) {
+  function checkout(key: string, fromResume = false) {
     setError(null);
     setPendingKey(key);
     // Desk/module plans: create the HydraTax account before Stripe — never skip this.
@@ -143,16 +143,33 @@ export function PricingExplorer({
         const data = (await res.json()) as {
           url?: string;
           error?: string;
+          code?: string;
           needsAuth?: boolean;
           planKey?: string;
         };
+        if (data.code === "mfa_required") {
+          window.location.assign(
+            `/verify-2fa?next=${encodeURIComponent(`/pricing?plan=${key}`)}`,
+          );
+          return;
+        }
         if (res.status === 401 || data.needsAuth) {
+          // Break any /pricing?plan=... <-> /create-account redirect loop!
+          if (fromResume) {
+            setSignedIn(false);
+            setPendingKey(null);
+            window.history.replaceState(null, "", "/pricing");
+            return;
+          }
           window.location.assign(accountFirstCheckoutUrl(data.planKey || key));
           return;
         }
         if (!res.ok || !data.url) {
           setError(data.error ?? "Checkout failed");
           setPendingKey(null);
+          if (fromResume) {
+            window.history.replaceState(null, "", "/pricing");
+          }
           return;
         }
         // Only Stripe Checkout hosts are accepted — never trust an open redirect.
@@ -184,7 +201,7 @@ export function PricingExplorer({
   useEffect(() => {
     if (!stripeReady || !signedIn || !resumePlan || resumedRef.current) return;
     resumedRef.current = true;
-    checkout(resumePlan);
+    checkout(resumePlan, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resume once on mount
   }, [stripeReady, signedIn, resumePlan]);
 
@@ -194,6 +211,7 @@ export function PricingExplorer({
         <div className="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
           <div className="grid gap-10 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-14">
             <nav
+              data-tour="pricing-categories"
               className="pricing-rail"
               aria-label="Pricing categories"
               role="tablist"
@@ -216,7 +234,7 @@ export function PricingExplorer({
               })}
             </nav>
 
-            <div role="tabpanel">
+            <div role="tabpanel" data-tour="pricing-plans">
               <div
                 ref={panelTopRef}
                 id={section.id}

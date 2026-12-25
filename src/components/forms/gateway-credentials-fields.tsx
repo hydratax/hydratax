@@ -66,8 +66,9 @@ export function GatewayCredentialsFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount/clientId only
   }, [clientId]);
 
+  const userIdIssue = gatewayUserIdIssue(ggUserId, live);
   const passwordOk = Boolean(ggPassword.trim()) || hasSavedPassword;
-  const canSubmit = Boolean(ggUserId.trim()) && passwordOk;
+  const canSubmit = isValidGatewayUserId(ggUserId, live) && passwordOk;
 
   return (
     <div className="space-y-3">
@@ -75,30 +76,44 @@ export function GatewayCredentialsFields({
         <div>
           <label className="label">Government Gateway User ID</label>
           <input
-            className="input mono"
-            autoComplete="username"
+            name="hmrc-gg-user-id"
+            inputMode={live ? "numeric" : "text"}
+            autoComplete="off"
+            spellCheck={false}
+            className={`input mono ${
+              userIdIssue
+                ? "border-red-500 bg-red-50/60 ring-2 ring-red-400/50"
+                : ""
+            }`}
+            aria-invalid={Boolean(userIdIssue)}
             value={ggUserId}
             onChange={(e) => onUserIdChange(e.target.value)}
             placeholder={
-              live ? "12-digit Sender ID (not email)" : "Test Sender ID"
+              live ? "12-digit number (e.g. 1234 5678 9012)" : "Test Sender ID"
             }
             disabled={disabled || pending}
             required={live}
           />
+          {userIdIssue ? (
+            <p className="mt-1 text-xs font-semibold text-red-700">
+              {userIdIssue}
+            </p>
+          ) : null}
         </div>
         <div>
           <label className="label">Government Gateway password</label>
           <input
+            name="hmrc-gg-password"
             type="password"
             className="input"
-            autoComplete="current-password"
+            autoComplete="new-password"
             value={ggPassword}
             onChange={(e) => onPasswordChange(e.target.value)}
             placeholder={
               hasSavedPassword && !ggPassword
                 ? "Using saved password — type to replace"
                 : live
-                  ? "Your agent or employer password"
+                  ? "Your Government Gateway password"
                   : "Test password"
             }
             disabled={disabled || pending}
@@ -159,10 +174,38 @@ export function GatewayCredentialsFields({
   );
 }
 
+export function gatewayUserIdIssue(
+  ggUserId: string,
+  live = true,
+): string | null {
+  const trimmed = ggUserId.trim();
+  if (!trimmed || !live) return null;
+  const compact = trimmed.replace(/\s+/g, "");
+  if (/[^\d]/.test(compact)) {
+    return "Government Gateway User ID must be a number.";
+  }
+  if (compact.length < 8 || compact.length > 12) {
+    return "Government Gateway User ID is a 12-digit number.";
+  }
+  return null;
+}
+
+export function isValidGatewayUserId(ggUserId: string, live = true): boolean {
+  const trimmed = ggUserId.trim();
+  if (!trimmed) return false;
+  if (!live) return true;
+  const compact = trimmed.replace(/\s+/g, "");
+  return /^\d{8,12}$/.test(compact);
+}
+
 export function gatewayCredentialsReady(
   ggUserId: string,
   ggPassword: string,
   hasSavedPassword: boolean,
+  live = true,
 ) {
-  return Boolean(ggUserId.trim()) && (Boolean(ggPassword.trim()) || hasSavedPassword);
+  return (
+    isValidGatewayUserId(ggUserId, live) &&
+    (Boolean(ggPassword.trim()) || hasSavedPassword)
+  );
 }

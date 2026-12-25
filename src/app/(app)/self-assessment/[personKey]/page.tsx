@@ -9,12 +9,11 @@ import {
 import {
   getSa100Draft,
   isSa100BlankStart,
-  listSa100Returns,
-  listSaFiledDocuments,
 } from "@/server/actions/sa100";
 import {
   getDirectorWorkspace,
   listPracticeDirectors,
+  loadPersonUnifiedSaRecords,
 } from "@/server/actions/sa-directors";
 import { listClientDocuments } from "@/server/actions/documents";
 import { listBankTransactions } from "@/server/actions/bank";
@@ -77,10 +76,9 @@ export default async function PersonSelfAssessmentPage({
   const homeClient = await getClient(saClientId).catch(() => null);
 
   const [
-    sa100Draft,
-    sa100Returns,
+    directDraft,
+    unifiedSa,
     documents,
-    saFiledDocs,
     bankTxs,
     customCats,
     blankStart,
@@ -91,13 +89,32 @@ export default async function PersonSelfAssessmentPage({
       selected.id,
       activeAmendmentIndex,
     ).catch(() => null),
-    listSa100Returns(saClientId, selected.id).catch(() => []),
+    loadPersonUnifiedSaRecords({
+      personKey: person.key,
+      fullName: selected.fullName,
+      primaryClientId: saClientId,
+      primaryTaxpayerId: selected.id,
+      linkedCompanyClientIds: workspace.person.companies.map((c) => c.clientId),
+      nino: selected.nino,
+      utr: selected.utr,
+    }),
     listClientDocuments(saClientId).catch(() => []),
-    listSaFiledDocuments(saClientId, selected.id).catch(() => []),
     listBankTransactions(saClientId).catch(() => []),
     listCustomBankCategories().catch(() => []),
     isSa100BlankStart(saClientId, activeYear, selected.id).catch(() => false),
   ]);
+
+  const sa100Returns = unifiedSa.returns;
+  const saFiledDocs = unifiedSa.filedDocs;
+  const activeUnifiedReturn =
+    sa100Returns.find(
+      (r) =>
+        r.taxYear === activeYear &&
+        (Number(r.amendmentIndex) || 0) === activeAmendmentIndex,
+    ) ?? null;
+  const sa100Draft = directDraft ?? activeUnifiedReturn;
+  const wizardClientId = sa100Draft?.clientId ?? saClientId;
+  const wizardTaxpayerId = sa100Draft?.taxpayerId ?? selected.id;
 
   // After delete, do not re-seed SA100 boxes from income desk figures.
   const accumulated =
@@ -176,11 +193,14 @@ export default async function PersonSelfAssessmentPage({
         activeAmendmentIndex={activeAmendmentIndex}
         returns={sa100Returns.map((r) => ({
           id: r.id,
+          clientId: r.clientId,
           taxYear: r.taxYear,
           status: r.status,
           amendmentIndex: r.amendmentIndex ?? 0,
           amendmentOfId: r.amendmentOfId ?? null,
           locked: r.locked ?? false,
+          hmrcCorrelationId: r.hmrcCorrelationId,
+          submittedAt: r.submittedAt,
         }))}
         filedDocs={saFiledDocs}
         clientId={saClientId}
@@ -192,12 +212,12 @@ export default async function PersonSelfAssessmentPage({
       >
         <Sa100Wizard
           key={`${selected.id}-sa100-${activeYear}-AR${activeAmendmentIndex}-${sa100Draft?.id ?? "new"}`}
-          clientId={saClientId}
+          clientId={wizardClientId}
           clientName={selected.fullName}
           contactEmail={selected.email || homeClient?.contactEmail || null}
           utr={selected.utr}
           nino={selected.nino}
-          taxpayerId={selected.id}
+          taxpayerId={wizardTaxpayerId}
           companyName={null}
           taxYear={activeYear}
           amendmentIndex={activeAmendmentIndex}
