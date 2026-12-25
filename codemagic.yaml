@@ -13,13 +13,10 @@ workflows:
     environment:
       groups:
         - app_store
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: uk.hydratax.app
       vars:
         XCODE_WORKSPACE: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
-        APP_STORE_APPLE_ID: $APP_STORE_APPLE_ID # numeric App Store Connect app id
+        BUNDLE_ID: "uk.hydratax.app"
       node: 22.14.0
       xcode: latest
     scripts:
@@ -29,8 +26,13 @@ workflows:
       - name: Sync Capacitor iOS
         script: |
           npx cap sync ios
-      - name: Set up code signing
+      - name: Set up code signing (auto-create profile if missing)
         script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
           xcode-project use-profiles
       - name: Build IPA
         script: |
