@@ -8,6 +8,7 @@ import {
 } from "@/lib/rate-limit";
 import { resolveDeskCheckoutAuth } from "@/lib/checkout-auth";
 import { createStripeCheckoutSession } from "@/server/stripe/checkout-session";
+import { isNativeAppRequest } from "@/lib/native-app";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 
@@ -18,6 +19,16 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const cookie = req.headers.get("cookie") ?? "";
+  if (
+    isNativeAppRequest(
+      req.headers.get("user-agent"),
+      cookie.includes("hydra_native_preview=1") ? "1" : null,
+    )
+  ) {
+    return NextResponse.json({ error: "Unavailable" }, { status: 404 });
+  }
+
   if (!isStripeConfigured()) {
     return NextResponse.json(
       {

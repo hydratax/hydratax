@@ -1,19 +1,30 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { canViewPracticeLogs } from "@/lib/access";
 import { requireSession } from "@/server/auth/session";
 import { listPracticeLogs } from "@/server/actions/practice-logs";
 
-export default async function PracticeLogsPage() {
+export default async function PracticeLogsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const session = await requireSession();
-  if (session.role !== "owner" && session.role !== "admin") {
+  if (!canViewPracticeLogs(session)) {
     redirect("/settings/account");
   }
 
-  let rows: Awaited<ReturnType<typeof listPracticeLogs>> = [];
-  let error: string | null = null;
+  const params = await searchParams;
+  const requested = Number(params.page ?? "1");
+  let result: Awaited<ReturnType<typeof listPracticeLogs>> = {
+    rows: [],
+    page: 1,
+    pageCount: 1,
+  };
   try {
-    rows = await listPracticeLogs(250);
-  } catch (err) {
-    error = err instanceof Error ? err.message : "Could not load logs.";
+    result = await listPracticeLogs(requested);
+  } catch {
+    result = { rows: [], page: 1, pageCount: 1 };
   }
 
   return (
@@ -23,69 +34,71 @@ export default async function PracticeLogsPage() {
           Practice admin
         </p>
         <h1 className="display mt-1 text-3xl text-ink">Logs</h1>
-        <p className="mt-2 max-w-2xl text-sm text-ink-soft">
-          Activity across the practice — client creation, emails, letters, and
-          support tickets. Visible to owners and admins only.
-        </p>
       </div>
-
-      {error ? (
-        <p className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
 
       <div className="overflow-hidden rounded-xl border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line bg-sand/40 text-xs font-bold uppercase tracking-wide text-ink-soft">
-            <tr>
-              <th className="px-4 py-3">Date</th>
-              <th className="px-4 py-3">Type</th>
-              <th className="px-4 py-3">Summary</th>
-              <th className="px-4 py-3">Actor</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={4}
-                  className="px-4 py-10 text-center text-ink-soft"
-                >
-                  No activity logged yet.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className="border-b border-line/70 last:border-0 hover:bg-sand/30"
-                >
-                  <td className="whitespace-nowrap px-4 py-2.5 text-xs text-ink-soft">
+        {result.rows.length === 0 ? (
+          <p className="px-4 py-10 text-center text-sm text-ink-soft">
+            No activity logged yet.
+          </p>
+        ) : (
+          <ul>
+            {result.rows.map((row) => (
+              <li
+                key={row.id}
+                className="border-b border-line/70 px-4 py-3 last:border-0"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <p className="font-medium text-ink">{row.summary}</p>
+                  <p className="text-xs text-ink-soft">
                     {new Date(row.at).toLocaleString("en-GB")}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span className="rounded-md border border-line px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase text-ink-soft">
-                      {row.source}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-ink">
-                    <p className="font-medium">{row.summary}</p>
-                    {row.clientName || row.detail ? (
-                      <p className="mt-0.5 text-xs text-ink-soft">
-                        {[row.clientName, row.detail].filter(Boolean).join(" · ")}
-                      </p>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-ink-soft">
-                    {row.actor ?? "—"}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+                  </p>
+                </div>
+                <p className="mt-1 text-sm text-ink-soft">
+                  {[
+                    row.clientName,
+                    row.actor ? `By ${row.actor}` : null,
+                    row.source,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {row.detail ? (
+                  <p className="mt-0.5 text-xs text-ink-soft">{row.detail}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+
+      {result.pageCount > 1 ? (
+        <div className="flex items-center justify-between text-sm">
+          {result.page > 1 ? (
+            <Link
+              href={`/settings/logs?page=${result.page - 1}`}
+              className="font-semibold text-sea"
+            >
+              Previous
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-ink-soft">
+            Page {result.page} of {result.pageCount}
+          </span>
+          {result.page < result.pageCount ? (
+            <Link
+              href={`/settings/logs?page=${result.page + 1}`}
+              className="font-semibold text-sea"
+            >
+              Next
+            </Link>
+          ) : (
+            <span />
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

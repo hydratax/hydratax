@@ -1,5 +1,6 @@
 import { TasksDesk } from "@/components/tasks/tasks-desk";
 import { listClients } from "@/server/actions/clients";
+import { listTaskClientOptions } from "@/server/clients/task-client-options";
 import {
   getPracticeTaskInbox,
   listPracticeTasks,
@@ -60,7 +61,7 @@ export default async function TasksPage({
         inboxEmail={inbox.inboxEmail}
         documents={documents}
         queries={queries}
-        clients={clients.map((c) => ({ id: c.id, name: c.name }))}
+        clients={await listTaskClientOptions(clients)}
         assignees={assignees}
         commentsByTask={commentsByTask}
         showDocuments={canSeeDocuments}

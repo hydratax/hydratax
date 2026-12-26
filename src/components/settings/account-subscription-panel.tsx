@@ -11,11 +11,14 @@ import {
 import { statusLabel } from "@/lib/subscription-features";
 import { FormErrorBanner } from "@/components/forms/form-error-banner";
 import { isWithinTrialWindow } from "@/lib/trial";
+import { NativePurchases } from "@capgo/native-purchases";
 
 export function AccountSubscriptionPanel({
   billing,
+  hidePurchases = false,
 }: {
   billing: AccountBillingSummary;
+  hidePurchases?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -87,10 +90,11 @@ export function AccountSubscriptionPanel({
 
       <div className="space-y-4 border-t border-line p-5">
         <p className="text-sm text-ink-soft">
-          Plan features for this practice. Only the main account holder can
-          change the payment card, cancel a trial, or end billing. Card changes
-          run through Stripe&apos;s secure billing portal — HydraTax never
-          stores full card numbers.
+          {hidePurchases
+            ? billing.appleBilled
+              ? "This plan is billed through the App Store. Cancel or change it in your Apple Account."
+              : "Plan features for this practice. Subscribe in the app with your Apple Account."
+            : "Plan features for this practice. Only the main account holder can change the payment card, cancel a trial, or end billing. Card changes run through Stripe's secure billing portal — HydraTax never stores full card numbers."}
         </p>
 
       {alreadyCanceling && onTrial ? (
@@ -115,11 +119,22 @@ export function AccountSubscriptionPanel({
 
       {!hasPlans ? (
         <div className="rounded-xl border border-line bg-sand/30 px-4 py-3 text-sm text-ink-soft">
-          No active subscription yet.{" "}
-          <Link href="/pricing" className="font-semibold text-sea hover:underline">
-            View plans
-          </Link>{" "}
-          to start a trial or subscribe.
+          {hidePurchases ? (
+            <>
+              No active subscription yet.{" "}
+              <Link href="/subscribe" className="font-semibold text-sea hover:underline">
+                View plans
+              </Link>
+            </>
+          ) : (
+            <>
+              No active subscription yet.{" "}
+              <Link href="/pricing" className="font-semibold text-sea hover:underline">
+                View plans
+              </Link>{" "}
+              to start a trial or subscribe.
+            </>
+          )}
         </div>
       ) : (
         <ul className="space-y-4">
@@ -157,7 +172,7 @@ export function AccountSubscriptionPanel({
       ) : null}
 
       <div className="flex flex-wrap gap-3">
-        {billing.stripeConfigured ? (
+        {billing.stripeConfigured && !hidePurchases ? (
           <button
             type="button"
             className="btn btn-primary"
@@ -168,7 +183,7 @@ export function AccountSubscriptionPanel({
           </button>
         ) : null}
 
-        {hasPlans && !alreadyCanceling ? (
+        {hasPlans && !alreadyCanceling && !billing.appleBilled ? (
           confirmCancel ? (
             <div className="flex w-full flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 sm:w-auto">
               <p className="text-sm text-ink">
@@ -213,9 +228,28 @@ export function AccountSubscriptionPanel({
           )
         ) : null}
 
-        <Link href="/pricing" className="btn btn-ghost">
-          Change plan
-        </Link>
+        {hidePurchases ? (
+          <>
+            <Link href="/subscribe" className="btn btn-ghost">
+              Change plan
+            </Link>
+            {billing.appleBilled ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  void NativePurchases.manageSubscriptions().catch(() => undefined);
+                }}
+              >
+                Manage in App Store
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <Link href="/pricing" className="btn btn-ghost">
+            Change plan
+          </Link>
+        )}
       </div>
       </div>
     </details>

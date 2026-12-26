@@ -7,12 +7,15 @@ import type {
   MemoryInvoiceLineTemplate,
 } from "@/server/demo/store";
 
+import type { ClientSearchFields } from "@/lib/client-search";
+
 export type PracticeInvoiceClient = {
   id: string;
   slug: string;
   name: string;
   email: string | null;
   type: string;
+  search?: ClientSearchFields;
 };
 
 type WorkspaceBundle = {

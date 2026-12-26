@@ -27,6 +27,9 @@ export async function loadSaDeskRows(clients: ClientRow[]) {
       nino: c.nino,
       contactPhone: c.contactPhone ?? null,
       address: c.address ?? null,
+      dateOfBirth:
+        c.deskProfile?.saTaxpayers?.find((person) => person.dateOfBirth?.trim())
+          ?.dateOfBirth ?? null,
       workStage: normalizeWorkStage(c.deskProfile?.workStage),
       customStatus: c.deskProfile?.customStatuses?.sa ?? null,
     }));

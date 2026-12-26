@@ -188,6 +188,14 @@ export default function TermsPage() {
           prevailing rate may be added at checkout.
         </p>
         <p>
+          <strong className="text-ink">App Store purchases:</strong> In the
+          HydraTax iOS app, paid plans are bought with your Apple Account.
+          Apple charges the price shown in the app. Subscriptions renew
+          automatically until you cancel them in your Apple Account settings.
+          Apple handles App Store refund requests under Apple&apos;s terms.
+          Plans bought on the website stay billed through the website checkout.
+        </p>
+        <p>
           <strong className="text-ink">Subscription coverage:</strong> Your paid
           plan unlocks the modules and client limits described at checkout
           (practice desk, VAT, Corporation Tax, Self Assessment, PAYE, Companies

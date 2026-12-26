@@ -22,6 +22,7 @@ import { FormErrorBanner } from "@/components/forms/form-error-banner";
 import { AddressFields } from "@/components/forms/address-fields";
 import { addressIdentityComplete } from "@/lib/address-parts";
 import { OrgChTypeahead } from "@/components/forms/org-ch-typeahead";
+import { isNativeAppClient } from "@/lib/native-app";
 
 function isPlanPeopleLimitError(message: string | null): boolean {
   if (!message) return false;
@@ -104,7 +105,10 @@ export function SaTaxpayerManager({
             </button>
           ) : null}
           {atPeopleCap ? (
-            <Link href="/pricing" className="btn btn-primary text-sm">
+            <Link
+              href={isNativeAppClient() ? "/subscribe" : "/pricing"}
+              className="btn btn-primary text-sm"
+            >
               Upgrade plan to add more people
             </Link>
           ) : (
@@ -132,10 +136,10 @@ export function SaTaxpayerManager({
         {isPlanPeopleLimitError(error) ? (
           <p className="mt-2 text-sm">
             <Link
-              href="/pricing"
+              href={isNativeAppClient() ? "/subscribe" : "/pricing"}
               className="font-semibold text-sea underline hover:no-underline"
             >
-              View pricing plans
+              {isNativeAppClient() ? "View plans" : "View pricing plans"}
             </Link>{" "}
             to upgrade and add more individuals.
           </p>

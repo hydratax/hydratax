@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getApiSession } from "@/server/auth/api-session";
 import { SignInForm } from "@/components/forms/sign-in-form";
 import { HydraLoader } from "@/components/ui/hydra-loader";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -52,8 +53,17 @@ export default async function MobileAppEntryPage() {
         </div>
 
         <Suspense fallback={<HydraLoader />}>
-          <SignInForm />
+          <SignInForm emailOnly />
         </Suspense>
+        <p className="text-center text-sm text-ink-soft">
+          <Link href="/privacy" className="font-semibold text-sea">
+            Privacy Notice
+          </Link>
+          {" · "}
+          <Link href="/terms" className="font-semibold text-sea">
+            Terms of Use
+          </Link>
+        </p>
       </div>
     </div>
   );

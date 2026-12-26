@@ -31,35 +31,28 @@ export const LEGAL_ENTITY = {
   /** From legal.ts — owner: confirm it matches Companies House. */
   companyNumber: LEGAL_COMPANY.companyNumber,
   companiesHouseUrl: LEGAL_COMPANY.companiesHouseUrl,
-  registeredOffice: todo(
-    "registered office address exactly as on Companies House",
-  ),
-  /** ICO data protection fee registration (Z-number). */
-  icoRegistrationNumber: todo(
-    "ICO registration number (Z…) — pay the data protection fee at ico.org.uk",
-  ),
+  /** Companies House, company 14633422, checked 26 December 2026. */
+  registeredOffice: "34 Fanshawe Avenue, Barking, England, IG11 8RG",
+  /** ICO register of fee payers, Hydra Consultancy Services Ltd. */
+  icoRegistrationNumber: "ZB604585",
   /** General privacy / data-rights contact (existing public inbox). */
   privacyEmail: LEGAL_CONTACT_EMAIL,
   /** Security incidents and breach reports from customers. */
   securityEmail: LEGAL_CONTACT_EMAIL,
-  securityEmailNote: todo(
-    "create a dedicated security@ mailbox/alias and replace securityEmail",
-  ),
-  /** Data Protection Officer — only mandatory in specific cases (Art 37). */
-  dpoStatus: todo(
-    "confirm with counsel whether a DPO is required; if not, say 'not appointed'",
-  ),
-  dpoName: todo("DPO / privacy lead name (or 'Privacy lead')"),
+  securityEmailNote: "",
+  /** ICO register entry ZB604585 does not publish a Data Protection Officer. */
+  dpoStatus: "Not appointed",
+  dpoName: "",
   dpoEmail: LEGAL_CONTACT_EMAIL,
-  postalAddressForRequests: todo(
-    "postal address for written data-rights requests (usually the registered office)",
-  ),
+  postalAddressForRequests: "34 Fanshawe Avenue, Barking, England, IG11 8RG",
   /** Customer breach notice target (DPA §9). */
   processorBreachNoticeHours: 48,
-  /** Supabase / hosting region facts the owner must confirm. */
-  hostingRegion: todo(
-    "Supabase project region and Netlify function region (UK/EU/US) — record in docs/security/ropa.md",
-  ),
+  /**
+   * Named processors. Exact project regions are confirmed on request;
+   * do not publish a city that has not been checked against the vendor console.
+   */
+  hostingRegion:
+    "Supabase for account and practice records, Netlify for the application, and Cloudflare for uploaded documents and desk tables",
   icoComplaintUrl: "https://ico.org.uk/make-a-complaint/",
   icoPhone: "0303 123 1113",
 } as const;

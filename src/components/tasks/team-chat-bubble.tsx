@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import Link from "next/link";
 import { sendChatMessage } from "@/server/actions/chat";
 import type { PracticeChatMessage } from "@/lib/practice-tasks";
+import { CLIENT_SEARCH_PLACEHOLDER } from "@/lib/client-search";
 
 type Member = { userId: string; name: string; email: string };
 type ChatClient = {
@@ -134,17 +135,15 @@ export function TeamChatBubble({
 
   const filteredClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
-    if (!q) return clients.slice(0, 40);
-    const qCompact = q.replace(/[\s-]+/g, "");
-    return clients
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          (c.subtitle ?? "").toLowerCase().includes(q) ||
-          (c.searchText ?? "").includes(q) ||
-          (qCompact.length > 0 && (c.searchText ?? "").includes(qCompact)),
-      )
-      .slice(0, 40);
+    if (!q) return clients;
+    const qCompact = q.replace(/[\s\-./]+/g, "");
+    return clients.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.subtitle ?? "").toLowerCase().includes(q) ||
+        (c.searchText ?? "").includes(q) ||
+        (qCompact.length > 0 && (c.searchText ?? "").includes(qCompact)),
+    );
   }, [clients, clientSearch]);
 
   const visibleMessages = useMemo(() => {
@@ -169,7 +168,7 @@ export function TeamChatBubble({
     clientsLoadedRef.current = true;
     // Instant hydrate from sessionStorage if already fetched during this browser session
     try {
-      const raw = window.sessionStorage.getItem("hydratax:chat-clients-v3");
+      const raw = window.sessionStorage.getItem("hydratax:chat-clients-v4");
       if (raw) {
         const parsed = JSON.parse(raw) as {
           ts?: number;
@@ -213,7 +212,7 @@ export function TeamChatBubble({
         setClients(data.clients);
         try {
           window.sessionStorage.setItem(
-            "hydratax:chat-clients-v3",
+            "hydratax:chat-clients-v4",
             JSON.stringify({ ts: Date.now(), clients: data.clients }),
           );
         } catch {
@@ -822,7 +821,7 @@ export function TeamChatBubble({
                         autoFocus
                         value={clientSearch}
                         onChange={(e) => setClientSearch(e.target.value)}
-                        placeholder="Search name, NI, UTR, postcode, phone…"
+                        placeholder={CLIENT_SEARCH_PLACEHOLDER}
                         className="w-full rounded-lg border border-line px-2.5 py-1 text-xs focus:border-sea focus:outline-none"
                       />
                     </div>

@@ -1,5 +1,5 @@
 import { LegalH2, LegalH3, LegalShell } from "@/components/legal/legal-shell";
-import { Fact, LegalLink } from "@/components/legal/legal-bits";
+import { LegalLink } from "@/components/legal/legal-bits";
 import { LEGAL_UPDATED } from "@/lib/legal";
 import { LEGAL_ENTITY } from "@/lib/legal-entity";
 
@@ -102,9 +102,9 @@ export default function SecurityPolicyPage() {
           href={`mailto:${E.securityEmail}`}
         >
           {E.securityEmail}
-        </a>{" "}
-        (<Fact value={E.securityEmailNote} />). Please include what you saw and
-        when, but never send passwords or other secrets.
+        </a>
+        . Please include what you saw and when, but never send passwords or
+        other secrets.
       </p>
       <p>
         Regulator: Information Commissioner&apos;s Office —{" "}

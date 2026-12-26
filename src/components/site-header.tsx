@@ -9,9 +9,10 @@ import {
   NewYearSaBanner,
 } from "@/components/marketing/new-year-sa-banner";
 import { PublicAuthLinks } from "@/components/public-auth-links";
+import { useNativeApp } from "@/hooks/use-native-app";
 
 const SERVICES = [
-  { label: "Self Assessment (2025–26)", href: "/self-assessment-tax-return" },
+  { label: "Self Assessment", href: "/self-assessment-tax-return" },
   { label: "MTD VAT", href: "/pricing#vat" },
   { label: "Corporation Tax", href: "/pricing#ct600" },
   { label: "Companies House", href: "/companies-house" },
@@ -27,7 +28,7 @@ const NAV_LINKS = [
 
 /**
  * Shared public header: Services dropdown · Pricing · Sign in · Sign up.
- * Mobile: hamburger only (auth links live inside the menu).
+ * Mobile: hamburger for services. Signed-in visitors also see Open desk in the bar.
  */
 export function SiteHeader({
   dark = false,
@@ -45,6 +46,11 @@ export function SiteHeader({
   const [servicesOpen, setServicesOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [headerOffset, setHeaderOffset] = useState(112);
+  const nativeApp = useNativeApp();
+  const navLinks = nativeApp ? [] : NAV_LINKS;
+  const serviceLinks = nativeApp
+    ? SERVICES.filter((item) => !item.href.startsWith("/pricing"))
+    : SERVICES;
   const servicesRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   void _overlay;
@@ -167,7 +173,7 @@ export function SiteHeader({
                 className="absolute left-0 top-full z-40 min-w-[220px] pt-2"
               >
                 <div className="rounded-lg border border-line bg-white py-2 shadow-lg">
-                  {SERVICES.map((p) => (
+                  {serviceLinks.map((p) => (
                     <Link
                       key={p.label}
                       href={p.href}
@@ -183,7 +189,7 @@ export function SiteHeader({
             )}
           </div>
 
-          {NAV_LINKS.map((l) => (
+          {navLinks.map((l) => (
             <Link
               key={l.href}
               href={l.href}
@@ -203,6 +209,14 @@ export function SiteHeader({
         </nav>
 
         <div className="flex items-center gap-2 lg:hidden">
+          <PublicAuthLinks
+            signInClass={signIn}
+            signUpClass={`${signUp} px-3`}
+            deskClass={`${signUp} px-3`}
+            dark={dark}
+            signedIn={signedIn}
+            deskOnly
+          />
           <button
             type="button"
             className={menuBtn}
@@ -251,7 +265,7 @@ export function SiteHeader({
               >
                 Services
               </p>
-              {SERVICES.map((p) => (
+              {serviceLinks.map((p) => (
                 <Link
                   key={p.label}
                   href={p.href}
@@ -268,7 +282,7 @@ export function SiteHeader({
               <div
                 className={`my-2 border-t ${dark ? "border-white/15" : "border-line"}`}
               />
-              {NAV_LINKS.map((l) => (
+              {navLinks.map((l) => (
                 <Link
                   key={l.href}
                   href={l.href}

@@ -19,6 +19,7 @@ type ChatClient = {
   name: string;
   subtitle: string | null;
   kind: "company" | "person";
+  searchText?: string;
 };
 
 const CLIENT_TOKEN_RE = /\[\[client:([^|\]]+)\|([^|\]]+)\|([^\]]*)\]\]/g;
@@ -433,19 +434,23 @@ export function NativeChatScreen({
             type="search"
             value={clientSearch}
             onChange={(e) => setClientSearch(e.target.value)}
-            placeholder="Search client…"
+            placeholder="Search name, date of birth, UTR, NI or phone"
             className="mb-2 w-full rounded-lg border border-line px-3 py-1.5 text-[16px]"
           />
           <div className="max-h-36 space-y-1 overflow-y-auto">
             {clients
-              .filter(
-                (c) =>
-                  !clientSearch.trim() ||
-                  c.name
-                    .toLowerCase()
-                    .includes(clientSearch.trim().toLowerCase()),
-              )
-              .slice(0, 12)
+              .filter((c) => {
+                const q = clientSearch.trim().toLowerCase();
+                if (!q) return true;
+                const qCompact = q.replace(/[\s\-./]+/g, "");
+                return (
+                  c.name.toLowerCase().includes(q) ||
+                  (c.subtitle ?? "").toLowerCase().includes(q) ||
+                  (c.searchText ?? "").includes(q) ||
+                  (qCompact.length > 0 &&
+                    (c.searchText ?? "").includes(qCompact))
+                );
+              })
               .map((c) => (
                 <button
                   key={c.id}

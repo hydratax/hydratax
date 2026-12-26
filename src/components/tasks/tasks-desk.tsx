@@ -8,6 +8,7 @@ import type {
   PracticeTask,
   PracticeTaskComment,
 } from "@/lib/practice-tasks";
+import type { ClientSearchOption } from "@/lib/client-search";
 
 type Tab = "tasks" | "documents";
 
@@ -25,7 +26,7 @@ export function TasksDesk({
   inboxEmail: string;
   documents: PracticeTask[];
   queries: PracticeTask[];
-  clients: Array<{ id: string; name: string }>;
+  clients: ClientSearchOption[];
   assignees: Array<{ userId: string; name: string; email: string }>;
   commentsByTask: Record<string, PracticeTaskComment[]>;
   showDocuments?: boolean;

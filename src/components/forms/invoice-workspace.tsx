@@ -24,6 +24,11 @@ import {
 import { computeInvoiceTotals } from "@/lib/invoices/compute-totals";
 import { messageFromUnknown } from "@/lib/action-error";
 import { InvoiceRowActionsMenu } from "@/components/forms/invoice-row-actions-menu";
+import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+  type ClientSearchFields,
+} from "@/lib/client-search";
 
 type LineDraft = {
   description: string;
@@ -125,6 +130,7 @@ export function InvoiceWorkspace({
     slug: string;
     name: string;
     email?: string | null;
+    search?: ClientSearchFields;
   }> | null;
   onClientChange?: ((slug: string) => void) | null;
   /** List + totals cover every client; customer field searches the practice */
@@ -178,16 +184,13 @@ export function InvoiceWorkspace({
 
   const customerMatches = useMemo(() => {
     if (!clientChoices?.length) return [];
-    const q = customerQuery.trim().toLowerCase();
-    if (!q) return clientChoices.slice(0, 40);
-    return clientChoices
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.slug.toLowerCase().includes(q) ||
-          (c.email ?? "").toLowerCase().includes(q),
-      )
-      .slice(0, 40);
+    return clientChoices.filter((c) =>
+      matchesClientSearch(customerQuery, {
+        ...(c.search ?? {}),
+        name: c.name,
+        extra: [c.slug, c.email, ...(c.search?.extra ?? [])],
+      }),
+    );
   }, [clientChoices, customerQuery]);
 
   const clientNameById = useMemo(() => {
@@ -584,7 +587,7 @@ export function InvoiceWorkspace({
                 <input
                   className="input mt-1 font-normal"
                   value={customerQuery}
-                  placeholder="Search all clients by name…"
+                  placeholder={CLIENT_SEARCH_PLACEHOLDER}
                   autoComplete="off"
                   onFocus={() => setCustomerOpen(true)}
                   onChange={(e) => {

@@ -16,6 +16,11 @@ import {
   type InvoiceClientSummary,
   type InvoiceDeskFilter,
 } from "@/lib/invoice-client-status";
+import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+  type ClientSearchFields,
+} from "@/lib/client-search";
 
 export type InvoiceClientListItem = {
   id: string;
@@ -27,6 +32,8 @@ export type InvoiceClientListItem = {
   companyNumber?: string | null;
   contactPhone?: string | null;
   address?: string | null;
+  dateOfBirth?: string | null;
+  search?: ClientSearchFields;
   invoices: InvoiceClientSummary;
 };
 
@@ -38,25 +45,23 @@ const FILTER_DEFAULTS = [
 ] as const;
 
 function matchesSearch(client: InvoiceClientListItem, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const qCompact = q.replace(/[\s-]+/g, "");
-  const haystack = [
-    client.name,
-    client.slug,
-    client.utr,
-    client.nino,
-    client.companyNumber,
-    client.contactPhone,
-    client.address,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  return (
-    haystack.includes(q) ||
-    (qCompact.length > 0 && haystack.replace(/[\s-]+/g, "").includes(qCompact))
-  );
+  return matchesClientSearch(query, {
+    name: client.name,
+    dateOfBirth: client.dateOfBirth,
+    utr: client.utr,
+    nino: client.nino,
+    phone: client.contactPhone,
+    dateOfBirths: client.search?.dateOfBirths,
+    utrs: client.search?.utrs,
+    ninos: client.search?.ninos,
+    phones: client.search?.phones,
+    extra: [
+      client.slug,
+      client.companyNumber,
+      client.address,
+      ...(client.search?.extra ?? []),
+    ],
+  });
 }
 
 export function InvoiceClientsList({
@@ -105,7 +110,7 @@ export function InvoiceClientsList({
         id="invoice-clients-search"
         type="search"
         className="input max-w-md"
-        placeholder="Search name, NI, UTR, postcode, phone…"
+        placeholder={CLIENT_SEARCH_PLACEHOLDER}
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
       />

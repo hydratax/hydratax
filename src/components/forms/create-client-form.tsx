@@ -11,6 +11,7 @@ import { UkDateField } from "@/components/forms/uk-date-field";
 import { addressIdentityComplete } from "@/lib/address-parts";
 import { looksLikeCompanyNumber } from "@/lib/company-number";
 import { AbbrInfo } from "@/components/desk/abbr-info";
+import { isNativeAppClient } from "@/lib/native-app";
 
 function isPlanClientLimitError(message: string | null): boolean {
   if (!message) return false;
@@ -335,10 +336,10 @@ export function CreateClientForm({
         {isPlanClientLimitError(error) ? (
           <p className="mt-2 text-sm">
             <Link
-              href="/pricing"
+              href={isNativeAppClient() ? "/subscribe" : "/pricing"}
               className="font-semibold text-sea underline hover:no-underline"
             >
-              View pricing plans
+              {isNativeAppClient() ? "View plans" : "View pricing plans"}
             </Link>{" "}
             to upgrade and add more clients.
           </p>

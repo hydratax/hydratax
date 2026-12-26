@@ -1,5 +1,5 @@
 import { cookies, headers } from "next/headers";
-import { canAccessModule, moduleAccessLabel } from "@/lib/access";
+import { canAccessModule, canViewPracticeLogs, moduleAccessLabel } from "@/lib/access";
 import { isNativeAppUserAgent } from "@/lib/native-app";
 import { requireSession } from "@/server/auth/session";
 import { isPlatformAdmin } from "@/server/auth/admin";
@@ -35,22 +35,8 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   const isSingleUser =
     !presentationDemo &&
     !(entitlements?.modules.includes("practice_desk") ?? false);
-
-  // Native iOS / Android app shell: clean translucent top bar + 5-tab bottom bar,
-  // zero marketing navbar or overlapping floating web bubbles.
-  if (isNativeApp) {
-    return (
-      <NativeAppChrome
-        unreadTasksCount={unread.tasks}
-        unreadChatCount={unread.chat}
-        userEmail={session.email}
-        isSingleUser={isSingleUser}
-        isAdminTasksOnly={isAdminTasksOnly}
-      >
-        {children}
-      </NativeAppChrome>
-    );
-  }
+  const canManageTeam = full && !isSingleUser;
+  const canViewLogs = canViewPracticeLogs(session);
 
   /** Filing rails — filtered to the modules this user has access to. */
   const serviceItems = isAdminTasksOnly || isSingleUser
@@ -100,6 +86,25 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         { href: "/support", label: "Support" },
       ];
 
+  // Native iOS / Android app shell: bottom tabs cover desk destinations.
+  if (isNativeApp) {
+    return (
+      <NativeAppChrome
+        unreadTasksCount={unread.tasks}
+        unreadChatCount={unread.chat}
+        userEmail={session.email}
+        isSingleUser={isSingleUser}
+        isAdminTasksOnly={isAdminTasksOnly}
+        canManageTeam={canManageTeam}
+        canViewLogs={canViewLogs}
+        platformAdmin={admin}
+        presentationDemo={presentationDemo}
+      >
+        {children}
+      </NativeAppChrome>
+    );
+  }
+
   return (
     <div className="min-h-screen">
       <AppShellHeader
@@ -110,10 +115,8 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         }
         unreadTasksCount={unread.total}
         userEmail={session.email}
-        canManageTeam={full && !isSingleUser}
-        canViewLogs={
-          !isSingleUser && (session.role === "owner" || session.role === "admin")
-        }
+        canManageTeam={canManageTeam}
+        canViewLogs={canViewLogs}
         singleUser={isSingleUser}
         platformAdmin={admin}
         presentationDemo={presentationDemo}

@@ -3,6 +3,10 @@ import { updateSession } from "@/lib/supabase/middleware";
 import { isProductionRuntime, isSupabaseConfigured } from "@/lib/env";
 import { isClientUuid } from "@/lib/client-slug";
 import { safeReturnPath } from "@/lib/auth-return";
+import {
+  isNativeAppRequest,
+  isNativePurchasePath,
+} from "@/lib/native-app";
 
 const PUBLIC_PREFIXES = [
   "/",
@@ -35,6 +39,7 @@ const PUBLIC_PREFIXES = [
   // enforces its own session + signed-state checks.
   "/api/checkout",
   "/api/stripe/webhook",
+  "/api/apple/notifications",
   "/api/pay",
   "/pay",
   "/api/cron",
@@ -208,6 +213,23 @@ export default async function proxy(request: NextRequest) {
 
   const handoff = oauthCodeHandoff(request);
   if (handoff) return handoff;
+
+  // UK App Store rules: the native app must not open web checkout or pricing.
+  if (
+    isNativeAppRequest(
+      request.headers.get("user-agent"),
+      request.cookies.get("hydra_native_preview")?.value,
+    ) &&
+    isNativePurchasePath(pathname)
+  ) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unavailable" }, { status: 404 });
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = "/subscribe";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
 
   // OAuth code exchange runs in /auth/callback — avoid middleware cookie churn first.
   if (pathname === "/auth/callback") {

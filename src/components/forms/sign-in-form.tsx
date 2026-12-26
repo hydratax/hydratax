@@ -21,8 +21,9 @@ import {
 } from "@/components/forms/google-auth-button";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/env";
+import { useNativeApp } from "@/hooks/use-native-app";
 
-export function SignInForm() {
+export function SignInForm({ emailOnly = false }: { emailOnly?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,8 @@ export function SignInForm() {
   // (successful Google sign-in can briefly land here after a code replay).
   const [sessionChecked, setSessionChecked] = useState(!hasOauthQueryError);
   const [signedIn, setSignedIn] = useState(false);
+  const nativeApp = useNativeApp();
+  const ownAccountOnly = emailOnly || nativeApp;
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -243,18 +246,22 @@ export function SignInForm() {
         </p>
       )}
 
-      <GoogleAuthButton
-        next={next}
-        label="Sign in with Google"
-        onError={(msg) => {
-          setError(
-            isExistingAccountAuthError(msg)
-              ? EXISTING_ACCOUNT_SIGN_IN_MESSAGE
-              : msg,
-          );
-        }}
-      />
-      <AuthDivider />
+      {ownAccountOnly ? null : (
+        <>
+          <GoogleAuthButton
+            next={next}
+            label="Sign in with Google"
+            onError={(msg) => {
+              setError(
+                isExistingAccountAuthError(msg)
+                  ? EXISTING_ACCOUNT_SIGN_IN_MESSAGE
+                  : msg,
+              );
+            }}
+          />
+          <AuthDivider />
+        </>
+      )}
 
       <label className="block text-sm font-semibold text-ink">
         Email

@@ -10,6 +10,7 @@ import {
   type SaTaxpayer,
 } from "@/lib/sa-taxpayer";
 import type { PracticeChatMessage } from "@/lib/practice-tasks";
+import { clientSearchText } from "@/lib/client-search";
 
 export const runtime = "nodejs";
 
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
         session.role === "owner" ||
         canAccessModule(access, "self_assessment") ||
         canAccessModule(access, "corporation_tax");
-      const cacheKey = `${session.practiceId}:${canSeeTaxIds ? "tax" : "basic"}`;
+      const cacheKey = `${session.practiceId}:${canSeeTaxIds ? "tax" : "basic"}:v2`;
       const now = Date.now();
       const hit = clientsCache.get(cacheKey);
       if (hit && hit.expiresAt > now) {
@@ -101,10 +102,9 @@ export async function GET(request: Request) {
         searchText?: string;
       }> = [];
 
-      const buildSearchText = (parts: Array<string | null | undefined>) => {
-        const raw = parts.filter(Boolean).join(" ").toLowerCase();
-        return `${raw} ${raw.replace(/[\s-]+/g, "")}`;
-      };
+      const buildSearchText = (
+        fields: Parameters<typeof clientSearchText>[0],
+      ) => clientSearchText(fields);
 
       for (const c of data) {
         const id = String(c.id);
@@ -121,14 +121,26 @@ export async function GET(request: Request) {
           : null;
         const kindType = String(c.type ?? "limited_company");
         const slug = clientSlugFor({ id, name }, peers);
-        const searchText = buildSearchText([
+        const taxpayers = Array.isArray(c.sa_taxpayers)
+          ? (c.sa_taxpayers as SaTaxpayer[])
+          : [];
+        const searchText = buildSearchText({
           name,
-          companyNumber,
           utr,
           nino,
           phone,
-          address,
-        ]);
+          dateOfBirths: canSeeTaxIds
+            ? taxpayers.map((person) => person.dateOfBirth)
+            : [],
+          utrs: canSeeTaxIds ? taxpayers.map((person) => person.utr) : [],
+          ninos: canSeeTaxIds ? taxpayers.map((person) => person.nino) : [],
+          phones: canSeeTaxIds ? taxpayers.map((person) => person.phone) : [],
+          extra: [
+            companyNumber,
+            address,
+            ...taxpayers.map((person) => person.fullName),
+          ],
+        });
 
         if (kindType === "sole_trader") {
           const key = `sa-sole:${id}`;
@@ -168,9 +180,6 @@ export async function GET(request: Request) {
 
         // Surface every Self Assessment person (director / shareholder / individual)
         // with identifiers restricted to staff authorised for tax desks.
-        const taxpayers = Array.isArray(c.sa_taxpayers)
-          ? (c.sa_taxpayers as SaTaxpayer[])
-          : [];
         for (const tp of taxpayers) {
           const tpName = (tp?.fullName ?? "").trim();
           if (!tpName) continue;
@@ -193,18 +202,21 @@ export async function GET(request: Request) {
             name: displayName,
             subtitle: tpSubtitle || `SA · ${name}`,
             kind: "person",
-            searchText: buildSearchText([
-              displayName,
-              tpName,
-              canSeeTaxIds ? tp.nino : null,
-              canSeeTaxIds ? tp.utr : null,
-              canSeeTaxIds ? tp.phone : null,
-              canSeeTaxIds ? tp.address : null,
-              canSeeTaxIds ? tp.email : null,
-              tp.tradingAs,
-              name,
-              companyNumber,
-            ]),
+            searchText: buildSearchText({
+              name: displayName,
+              dateOfBirth: canSeeTaxIds ? tp.dateOfBirth : null,
+              utr: canSeeTaxIds ? tp.utr : null,
+              nino: canSeeTaxIds ? tp.nino : null,
+              phone: canSeeTaxIds ? tp.phone : null,
+              extra: [
+                tpName,
+                canSeeTaxIds ? tp.address : null,
+                canSeeTaxIds ? tp.email : null,
+                tp.tradingAs,
+                name,
+                companyNumber,
+              ],
+            }),
           });
         }
       }

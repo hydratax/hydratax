@@ -193,7 +193,7 @@ function OverviewScreen({
 
           <div className="space-y-3 rounded-2xl border border-line bg-sand/20 p-4">
             {[
-              { name: "Self Assessment (2025–26)", d: 18, dr: 7, l: 4 },
+              { name: "Self Assessment", d: 18, dr: 7, l: 4 },
               { name: "Accounts & CT600", d: 10, dr: 5, l: 3 },
               { name: "MTD VAT Quarters", d: 9, dr: 4, l: 2 },
               { name: "PAYE / RTI Monthly", d: 5, dr: 3, l: 2 },

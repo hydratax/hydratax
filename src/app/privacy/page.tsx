@@ -83,8 +83,14 @@ export default function PrivacyNoticePage() {
             </a>
           </li>
           <li>
-            Data Protection Officer: <Fact value={E.dpoStatus} /> —{" "}
-            <Fact value={E.dpoName} /> (
+            Data Protection Officer: <Fact value={E.dpoStatus} />
+            {E.dpoName ? (
+              <>
+                {" "}
+                — <Fact value={E.dpoName} />
+              </>
+            ) : null}{" "}
+            (
             <a className="font-semibold text-sea" href={`mailto:${E.dpoEmail}`}>
               {E.dpoEmail}
             </a>
@@ -132,6 +138,11 @@ export default function PrivacyNoticePage() {
         <p>
           We do not sell personal data and we do not use it for advertising or
           profiling.
+        </p>
+        <p>
+          If you buy a plan in the iOS app, Apple processes the payment. We
+          receive the App Store product and transaction identifiers needed to
+          unlock your plan. We do not receive your full card number.
         </p>
       </section>
 

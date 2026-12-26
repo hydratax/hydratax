@@ -19,16 +19,24 @@ declare global {
 export function NativeAppBootstrap() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const hadPreviewCookie = document.cookie.includes("hydra_native_preview=1");
     if (params.get("native") === "1") {
       document.cookie = "hydra_native_preview=1; path=/; SameSite=Lax";
     } else if (params.get("native") === "0") {
       document.cookie = "hydra_native_preview=; path=/; max-age=0";
     }
+    const capacitorNative = Boolean(window.Capacitor?.isNativePlatform?.());
     const isNative =
       navigator.userAgent.includes(NATIVE_APP_UA_TOKEN) ||
-      Boolean(window.Capacitor?.isNativePlatform?.()) ||
+      capacitorNative ||
       document.cookie.includes("hydra_native_preview=1");
     if (!isNative) return;
+
+    if ((capacitorNative || params.get("native") === "1") && !hadPreviewCookie) {
+      document.cookie = "hydra_native_preview=1; path=/; SameSite=Lax";
+      window.location.reload();
+      return;
+    }
 
     document.documentElement.classList.add("hydra-native-app");
 

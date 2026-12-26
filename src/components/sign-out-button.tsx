@@ -3,7 +3,13 @@
 import { useTransition } from "react";
 import { signOutSupabase } from "@/server/actions/auth";
 
-export function SignOutButton({ className }: { className?: string }) {
+export function SignOutButton({
+  className,
+  next,
+}: {
+  className?: string;
+  next?: string;
+}) {
   const [pending, start] = useTransition();
 
   return (
@@ -13,7 +19,13 @@ export function SignOutButton({ className }: { className?: string }) {
       disabled={pending}
       onClick={() => {
         start(async () => {
-          await signOutSupabase();
+          if (!next) {
+            await signOutSupabase();
+            return;
+          }
+          const form = new FormData();
+          form.set("next", next);
+          await signOutSupabase(form);
         });
       }}
     >

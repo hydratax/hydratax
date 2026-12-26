@@ -19,6 +19,7 @@ import {
   isExistingAccountAuthError,
 } from "@/lib/auth-errors";
 import Link from "next/link";
+import { useNativeApp } from "@/hooks/use-native-app";
 
 const ORG_TYPES = [
   {
@@ -110,13 +111,19 @@ function OrgIcon({ kind, active }: { kind: string; active: boolean }) {
   );
 }
 
-export function CreateAccountForm() {
+export function CreateAccountForm({ emailOnly = false }: { emailOnly?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const planParam = (searchParams.get("plan") ?? "").trim();
-  const returnPath = safeReturnPath(
+  const nativeDetected = useNativeApp();
+  const nativeApp = emailOnly || nativeDetected;
+  const requestedReturn =
     searchParams.get("next") ||
-      (planParam ? `/pricing?plan=${encodeURIComponent(planParam)}` : null),
+    (planParam ? `/pricing?plan=${encodeURIComponent(planParam)}` : null);
+  const returnPath = safeReturnPath(
+    nativeApp && requestedReturn?.startsWith("/pricing")
+      ? "/subscribe"
+      : requestedReturn,
   );
   const ctaId = (searchParams.get("cta") ?? "").trim() || undefined;
   const inviteEmail = (searchParams.get("email") ?? "").trim();
@@ -361,22 +368,24 @@ export function CreateAccountForm() {
           />
         </section>
 
-        <div className="space-y-4">
-          <GoogleAuthButton
-            next={returnPath}
-            orgType={orgType}
-            cta={ctaId}
-            label="Sign up with Google"
-            onError={(msg) => {
-              setError(
-                isExistingAccountAuthError(msg)
-                  ? EXISTING_ACCOUNT_SIGN_IN_MESSAGE
-                  : msg,
-              );
-            }}
-          />
-          <AuthDivider label="or use email" />
-        </div>
+        {nativeApp ? null : (
+          <div className="space-y-4">
+            <GoogleAuthButton
+              next={returnPath}
+              orgType={orgType}
+              cta={ctaId}
+              label="Sign up with Google"
+              onError={(msg) => {
+                setError(
+                  isExistingAccountAuthError(msg)
+                    ? EXISTING_ACCOUNT_SIGN_IN_MESSAGE
+                    : msg,
+                );
+              }}
+            />
+            <AuthDivider label="or use email" />
+          </div>
+        )}
 
         <section>
           <h2 className="text-lg font-semibold text-ink">Personal information</h2>

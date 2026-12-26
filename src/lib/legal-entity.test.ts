@@ -13,11 +13,12 @@ import {
 } from "@/lib/cookie-inventory";
 
 describe("legal entity placeholders", () => {
-  it("keeps owner-only facts as visible TODOs (never invented)", () => {
-    const pending = pendingLegalEntityTodos();
-    for (const key of ["registeredOffice", "icoRegistrationNumber", "hostingRegion"]) {
-      expect(pending).toContain(key);
-    }
+  it("publishes the checked company and ICO facts, with no TODO left on public pages", () => {
+    expect(pendingLegalEntityTodos()).toEqual([]);
+    expect(LEGAL_ENTITY.registeredOffice).toBe(
+      "34 Fanshawe Avenue, Barking, England, IG11 8RG",
+    );
+    expect(LEGAL_ENTITY.icoRegistrationNumber).toBe("ZB604585");
     expect(isTodoValue(todo("x"))).toBe(true);
     expect(isTodoValue("real value")).toBe(false);
   });
@@ -35,7 +36,7 @@ describe("legal entity placeholders", () => {
 describe("sub-processor register", () => {
   it("covers the vendors the code integrates with", () => {
     const names = SUBPROCESSORS.map((s) => s.name).join(" | ");
-    for (const v of ["Supabase", "Netlify", "Cloudflare", "Stripe", "Resend", "Twilio", "Meta"]) {
+    for (const v of ["Supabase", "Netlify", "Cloudflare", "Stripe", "Apple", "Resend", "Twilio", "Meta"]) {
       expect(names).toContain(v);
     }
   });
@@ -45,6 +46,8 @@ describe("sub-processor register", () => {
       expect(s.data).toBeTruthy();
       expect(s.location).toBeTruthy();
       expect(s.transfer).toBeTruthy();
+      expect(s.location.startsWith("[TODO")).toBe(false);
+      expect(s.transfer.startsWith("[TODO")).toBe(false);
     }
   });
 });

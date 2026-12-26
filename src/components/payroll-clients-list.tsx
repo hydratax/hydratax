@@ -16,6 +16,11 @@ import {
 } from "@/lib/desk-filter-prefs";
 import { maskAccountsOfficeRef } from "@/lib/mask-identifiers";
 import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+  type ClientSearchFields,
+} from "@/lib/client-search";
+import {
   matchesPayrollFilter,
   payrollFrequencyLabel,
   payrollStatusLabel,
@@ -30,6 +35,10 @@ export type PayrollClientListItem = {
   type: "sole_trader" | "limited_company" | "partnership";
   accountsOfficeRef?: string | null;
   payeRef?: string | null;
+  utr?: string | null;
+  nino?: string | null;
+  contactPhone?: string | null;
+  search?: ClientSearchFields;
   employeeCount?: number;
   payroll: PayrollClientSummary;
   /** Practice custom status id (e.g. "Lost client"), if assigned on this desk. */
@@ -55,14 +64,22 @@ const STATUS_OPTIONS = MAP_OPTIONS.filter(
 );
 
 function matchesSearch(client: PayrollClientListItem, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    client.name.toLowerCase().includes(q) ||
-    (client.payeRef ?? "").toLowerCase().includes(q) ||
-    (client.accountsOfficeRef ?? "").toLowerCase().includes(q) ||
-    client.slug.toLowerCase().includes(q)
-  );
+  return matchesClientSearch(query, {
+    name: client.name,
+    utr: client.utr,
+    nino: client.nino,
+    phone: client.contactPhone,
+    dateOfBirths: client.search?.dateOfBirths,
+    utrs: client.search?.utrs,
+    ninos: client.search?.ninos,
+    phones: client.search?.phones,
+    extra: [
+      client.payeRef,
+      client.accountsOfficeRef,
+      client.slug,
+      ...(client.search?.extra ?? []),
+    ],
+  });
 }
 
 export function PayrollClientsList({
@@ -136,7 +153,7 @@ export function PayrollClientsList({
         id="payroll-clients-search"
         type="search"
         className="input max-w-md"
-        placeholder="Search name, PAYE ref, Accounts Office ref…"
+        placeholder={CLIENT_SEARCH_PLACEHOLDER}
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
       />

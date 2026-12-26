@@ -171,9 +171,12 @@ export const getOptionalSession = cache(
         : ["full" as ModuleAccess]);
     const isAdminRole =
       membership?.role === "owner" || membership?.role === "admin";
+    const stored = normaliseModuleAccesses(storedAccesses);
     const accesses: ModuleAccess[] = isAdminRole
-      ? ["full"]
-      : normaliseModuleAccesses(storedAccesses);
+      ? stored.includes("logs")
+        ? ["full", "logs"]
+        : ["full"]
+      : stored;
 
     if (practiceRow) {
       return {
@@ -320,9 +323,12 @@ export async function requireModule(
     "@/lib/entitlements"
   );
 
-  const pricingPath = isPlanGatedModule(module)
-    ? `/pricing#${pricingHashForModule(module)}`
-    : "/pricing#practice";
+  const { isNativeAppServerRequest } = await import("@/server/native-request");
+  const pricingPath = (await isNativeAppServerRequest())
+    ? "/subscribe"
+    : isPlanGatedModule(module)
+      ? `/pricing#${pricingHashForModule(module)}`
+      : "/pricing#practice";
 
   if (!canAccessModule(session.moduleAccesses, module)) {
     // Team role lock — send them to Pricing / desk rather than a raw error page.

@@ -2,8 +2,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { SiteFooter } from "@/components/site-footer";
 import { LEGAL_COMPANY } from "@/lib/legal";
+import { isNativeAppServerRequest } from "@/server/native-request";
 
-export function LegalShell({
+export async function LegalShell({
   title,
   updated,
   children,
@@ -12,6 +13,7 @@ export function LegalShell({
   updated: string;
   children: React.ReactNode;
 }) {
+  const nativeApp = await isNativeAppServerRequest();
   return (
     <div className="min-h-screen">
       <header className="border-b border-line bg-white/90 backdrop-blur-md">
@@ -38,9 +40,11 @@ export function LegalShell({
             <Link href="/legal/dpa" className="hover:text-ink">
               DPA
             </Link>
-            <Link href="/pricing" className="hover:text-ink">
-              Pricing
-            </Link>
+            {nativeApp ? null : (
+              <Link href="/pricing" className="hover:text-ink">
+                Pricing
+              </Link>
+            )}
           </nav>
         </div>
       </header>

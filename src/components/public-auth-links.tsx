@@ -15,6 +15,7 @@ export function PublicAuthLinks({
   deskClass,
   dark = false,
   signedIn: signedInProp,
+  deskOnly = false,
 }: {
   signInClass: string;
   signUpClass: string;
@@ -22,6 +23,8 @@ export function PublicAuthLinks({
   dark?: boolean;
   /** Server-known session — skip client probe when set. */
   signedIn?: boolean | null;
+  /** Mobile header: render only the signed-in Open desk button. */
+  deskOnly?: boolean;
 }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(
     typeof signedInProp === "boolean" ? signedInProp : null,
@@ -51,6 +54,7 @@ export function PublicAuthLinks({
   }, [signedInProp]);
 
   if (signedIn === null) {
+    if (deskOnly) return null;
     return (
       <span
         className={`inline-block h-9 w-20 animate-pulse rounded-lg ${
@@ -60,6 +64,8 @@ export function PublicAuthLinks({
       />
     );
   }
+
+  if (deskOnly && !signedIn) return null;
 
   if (signedIn) {
     return (

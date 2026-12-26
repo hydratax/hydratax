@@ -1,7 +1,10 @@
 import Link from "next/link";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { isNativeAppRequest, planUpgradeHref } from "@/lib/native-app";
 import { getUnreadTaskAndChatCount } from "@/server/actions/tasks";
 import { listClients } from "@/server/actions/clients";
+import { searchFieldsFromClient } from "@/lib/client-search";
 import { requireSession } from "@/server/auth/session";
 import { getHmrcEnvInfo } from "@/server/actions/hmrc-connect";
 import { getPracticeEntitlements } from "@/server/actions/account";
@@ -86,6 +89,11 @@ function buildRailLinks(): {
 
 export default async function DashboardPage() {
   const session = await requireSession();
+  const [hdrs, cookieStore] = await Promise.all([headers(), cookies()]);
+  const isNativeApp = isNativeAppRequest(
+    hdrs.get("user-agent"),
+    cookieStore.get("hydra_native_preview")?.value,
+  );
   // Admin-only team members use Tasks & Team Chat only.
   if (
     session.moduleAccesses.length === 1 &&
@@ -184,6 +192,10 @@ export default async function DashboardPage() {
     type: c.type as PayrollClientListItem["type"],
     accountsOfficeRef: c.accountsOfficeRef,
     payeRef: c.payeRef,
+    utr: c.utr,
+    nino: c.nino,
+    contactPhone: c.contactPhone,
+    search: searchFieldsFromClient(c),
     employeeCount: 0,
     customStatus: c.deskProfile?.customStatuses?.paye ?? null,
     payroll: derivePayrollClientSummary([], []),
@@ -195,6 +207,10 @@ export default async function DashboardPage() {
     name: c.name,
     type: c.type as VatClientListItem["type"],
     vrn: c.vrn,
+    utr: c.utr,
+    nino: c.nino,
+    contactPhone: c.contactPhone,
+    search: searchFieldsFromClient(c),
     customStatus: c.deskProfile?.customStatuses?.vat ?? null,
     vat: deriveVatClientSummary({
       returns: [],
@@ -214,6 +230,9 @@ export default async function DashboardPage() {
       slug: clientSlugFor({ id: c.id, name: c.name }, peers),
       name: c.name,
       utr: c.utr,
+      nino: c.nino,
+      contactPhone: c.contactPhone,
+      search: searchFieldsFromClient(c),
       customStatus: c.deskProfile?.customStatuses?.ct ?? null,
       ct: deriveCtClientSummary({
         returns: [],
@@ -517,7 +536,11 @@ export default async function DashboardPage() {
             return (
               <DashboardServiceCard
                 key={rail.title}
-                href={open ? rail.href : pricingHref}
+                href={
+                  open
+                    ? rail.href
+                    : planUpgradeHref(isNativeApp, pricingHref)
+                }
                 module={rail.module}
                 moduleLabel={
                   rail.label ??
@@ -526,9 +549,19 @@ export default async function DashboardPage() {
                 title={rail.title}
                 blurb={rail.blurb}
                 locked={!open}
-                cta={open ? "Open" : "Unlock on Pricing →"}
+                cta={
+                  open
+                    ? "Open"
+                    : isNativeApp
+                      ? "View plans"
+                      : "Unlock on Pricing →"
+                }
                 pendingLabel={
-                  open ? `Opening ${rail.title}…` : "Opening pricing…"
+                  open
+                    ? `Opening ${rail.title}…`
+                    : isNativeApp
+                      ? "Opening plans…"
+                      : "Opening pricing…"
                 }
               />
             );
@@ -547,6 +580,10 @@ export default async function DashboardPage() {
           isEmployer: c.isEmployer,
           vrn: c.vrn,
           utr: c.utr,
+          nino: c.nino,
+          contactPhone: c.contactPhone,
+          address: c.address,
+          search: searchFieldsFromClient(c),
           companyNumber: c.companyNumber,
           payeRef: c.payeRef,
           companiesHouse:

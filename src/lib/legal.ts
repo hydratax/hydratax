@@ -19,9 +19,9 @@ export function legalTradingAs(): string {
 }
 
 export const LEGAL_UPDATED = {
-  terms: "13 November 2026",
-  dpa: "13 November 2026",
-  privacy: "13 November 2026",
+  terms: "26 December 2026",
+  dpa: "26 December 2026",
+  privacy: "26 December 2026",
   cookies: "13 November 2026",
   security: "13 November 2026",
 } as const;

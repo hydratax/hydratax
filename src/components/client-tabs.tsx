@@ -20,6 +20,7 @@ import {
   type ServiceModule,
 } from "@/lib/entitlements";
 import { markNavPending } from "@/components/pending-link";
+import { isNativeAppClient, planUpgradeHref } from "@/lib/native-app";
 
 const mainTabs = [
   { href: "", label: "Overview", key: "overview" },
@@ -192,7 +193,10 @@ export function ClientTabs({
     const href = unlocked
       ? `/clients/${clientSlug}${tab.href}`
       : isPlanGatedModule(mod)
-        ? `/pricing#${pricingHashForModule(mod)}`
+        ? planUpgradeHref(
+            isNativeAppClient(),
+            `/pricing#${pricingHashForModule(mod)}`,
+          )
         : `/clients/${clientSlug}${tab.href}`;
     const isActive = unlocked && active === tab.key;
     const isPending = showPending === href;
@@ -203,14 +207,14 @@ export function ClientTabs({
         onClick={() =>
           markPending(
             href,
-            unlocked ? `Opening ${tab.label}…` : "Opening pricing…",
+            unlocked ? `Opening ${tab.label}…` : "Opening plans…",
           )
         }
         className={`${tabClass(isActive, isPending)}${
           unlocked ? "" : " opacity-55"
         }`}
         aria-current={isActive ? "page" : undefined}
-        title={unlocked ? undefined : "Included on your plan — unlock on Pricing"}
+        title={unlocked ? undefined : "Included on your plan"}
       >
         {unlocked ? tab.label : `${tab.label} · Locked`}
       </Link>

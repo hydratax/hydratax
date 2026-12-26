@@ -5,6 +5,7 @@ import { safeReturnPath } from "@/lib/auth-return";
 import { getApiSession } from "@/server/auth/api-session";
 import { signOutSupabase } from "@/server/actions/auth";
 import { HydraLoader } from "@/components/ui/hydra-loader";
+import { isNativeAppServerRequest } from "@/server/native-request";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -98,7 +99,7 @@ export default async function CreateAccountPage({
 
       <main className="mx-auto max-w-2xl px-4 py-8 md:px-6 md:py-14">
         <Suspense fallback={<HydraLoader />}>
-          <CreateAccountForm />
+          <CreateAccountForm emailOnly={await isNativeAppServerRequest()} />
         </Suspense>
       </main>
 

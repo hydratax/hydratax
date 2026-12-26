@@ -6,15 +6,15 @@ import {
   markTaskDone,
 } from "@/server/actions/tasks";
 import type { PracticeTask } from "@/lib/practice-tasks";
-
-type ClientOption = { id: string; name: string };
+import { ClientSearchSelect } from "@/components/client-search-select";
+import type { ClientSearchOption } from "@/lib/client-search";
 
 export function DocumentsPanel({
   tasks,
   clients,
 }: {
   tasks: PracticeTask[];
-  clients: ClientOption[];
+  clients: ClientSearchOption[];
 }) {
   const [filter, setFilter] = useState<"unallocated" | "allocated" | "all">(
     "unallocated",
@@ -32,9 +32,11 @@ export function DocumentsPanel({
   }, [tasks, filter]);
 
   function allocate(taskId: string) {
-    const clientId = selections[taskId];
+    const clientId = clients.find(
+      (client) => client.key === selections[taskId],
+    )?.id;
     if (!clientId) {
-      setError("Choose a company first.");
+      setError("Choose a client first.");
       return;
     }
     setError(null);
@@ -51,7 +53,7 @@ export function DocumentsPanel({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-soft">
-          Allocate each file to the right company. It is copied into that
+          Allocate each file to the right client. It is copied into that
           client&apos;s documents once assigned.
         </p>
         <div className="flex gap-1 rounded-lg border border-line bg-white p-1 text-xs">
@@ -120,23 +122,19 @@ export function DocumentsPanel({
 
               {task.status === "unallocated" ? (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <select
-                    className="input min-w-[12rem] flex-1 text-sm"
-                    value={selections[task.id] ?? ""}
-                    onChange={(e) =>
-                      setSelections((s) => ({
-                        ...s,
-                        [task.id]: e.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">Allocate to company…</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="min-w-[12rem] flex-1">
+                    <ClientSearchSelect
+                      options={clients}
+                      value={selections[task.id] ?? ""}
+                      emptyLabel="Allocate to client…"
+                      onChange={(key) =>
+                        setSelections((s) => ({
+                          ...s,
+                          [task.id]: key,
+                        }))
+                      }
+                    />
+                  </div>
                   <button
                     type="button"
                     className="btn btn-primary text-sm"

@@ -7,6 +7,8 @@ import { requireSession } from "@/server/auth/session";
 import { basePlanKey } from "@/lib/pricing";
 import { isSupabaseConfigured, isMemoryStore } from "@/lib/env";
 import { FormErrorBanner } from "@/components/forms/form-error-banner";
+import { cookies, headers } from "next/headers";
+import { isNativeAppRequest } from "@/lib/native-app";
 
 type Props = {
   searchParams: Promise<{ desk?: string }>;
@@ -55,6 +57,11 @@ async function practicePlanIsSolo(practiceId: string): Promise<boolean> {
 
 export default async function NewClientPage({ searchParams }: Props) {
   const session = await requireSession();
+  const [hdrs, cookieStore] = await Promise.all([headers(), cookies()]);
+  const isNativeApp = isNativeAppRequest(
+    hdrs.get("user-agent"),
+    cookieStore.get("hydra_native_preview")?.value,
+  );
   const sp = await searchParams;
   const desk =
     sp.desk === "vat" || sp.desk === "payroll" || sp.desk === "sa"
@@ -124,20 +131,23 @@ export default async function NewClientPage({ searchParams }: Props) {
       {atClientCap ? (
         <div className="space-y-4">
           <FormErrorBanner
-            error={`Your plan allows ${maxClients} ${entityWord}${maxClients === 1 ? "" : "s"}. Upgrade on Pricing to add more.`}
+            error={`Your plan allows ${maxClients} ${entityWord}${maxClients === 1 ? "" : "s"}.`}
             title="Plan limit reached"
           >
             <p className="mt-2 text-sm">
               <Link
-                href="/pricing"
+                href={isNativeApp ? "/subscribe" : "/pricing"}
                 className="font-semibold text-sea underline hover:no-underline"
               >
-                View pricing plans
+                {isNativeApp ? "View plans" : "View pricing plans"}
               </Link>{" "}
               to upgrade.
             </p>
           </FormErrorBanner>
-          <Link href="/pricing" className="btn btn-primary inline-flex">
+          <Link
+            href={isNativeApp ? "/subscribe" : "/pricing"}
+            className="btn btn-primary inline-flex"
+          >
             Upgrade plan
           </Link>
         </div>

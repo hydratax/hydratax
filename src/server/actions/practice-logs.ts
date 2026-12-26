@@ -8,7 +8,13 @@ import {
   clients,
   supportTickets,
 } from "@/server/db/schema";
+import { canViewPracticeLogs } from "@/lib/access";
 import { isDemoMode, isSupabaseConfigured } from "@/lib/env";
+import {
+  describePracticeLog,
+  practiceLogActorLabel,
+  practiceLogTypeLabel,
+} from "@/lib/practice-log-summary";
 
 export type PracticeLogRow = {
   id: string;
@@ -20,39 +26,141 @@ export type PracticeLogRow = {
   clientName?: string | null;
 };
 
-function assertPracticeAdmin(role: string) {
-  if (role !== "owner" && role !== "admin") {
-    throw new Error("Only practice owners and admins can view logs.");
+function assertCanViewLogs(session: {
+  role: "owner" | "admin" | "practitioner" | "readonly";
+  moduleAccesses: readonly import("@/lib/access").ModuleAccess[];
+}) {
+  if (!canViewPracticeLogs(session)) {
+    throw new Error("Logs are only available to the account holder.");
   }
 }
 
-function summariseAction(action: string, entityType: string, detail: unknown) {
-  const d =
-    detail && typeof detail === "object"
-      ? (detail as Record<string, unknown>)
-      : null;
-  const name = typeof d?.name === "string" ? d.name : null;
-  const subject = typeof d?.subject === "string" ? d.subject : null;
-  if (action === "client.create") {
-    return name ? `Client created: ${name}` : "Client created";
+const PRACTICE_LOG_PAGE_SIZE = 25;
+
+function logRow(input: {
+  id: string;
+  at: string;
+  action: string;
+  entityType: string;
+  actorId: string | null;
+  detail: unknown;
+  clientId: string | null;
+  clientNames: Map<string, string>;
+  actorLabels: Map<string, string>;
+}): PracticeLogRow {
+  const described = describePracticeLog(
+    input.action,
+    input.entityType,
+    input.detail,
+  );
+  return {
+    id: input.id,
+    at: input.at,
+    source: practiceLogTypeLabel(input.entityType),
+    actor: practiceLogActorLabel(input.actorId, input.actorLabels),
+    summary: described.summary,
+    detail: described.detail,
+    clientName: input.clientId
+      ? input.clientNames.get(input.clientId) ?? null
+      : null,
+  };
+}
+
+async function loadActorLabels(
+  practiceId: string,
+  sessionUserId: string,
+  sessionEmail: string | null,
+): Promise<Map<string, string>> {
+  const labels = new Map<string, string>();
+  if (sessionEmail) labels.set(sessionUserId, sessionEmail);
+
+  if (isDemoMode()) {
+    const { demoStore } = await import("@/server/demo/store");
+    for (const member of demoStore.teamMembers) {
+      if (member.practiceId !== practiceId) continue;
+      labels.set(member.id, member.name || member.email);
+    }
+    return labels;
   }
-  if (action.includes("email") || entityType === "email") {
-    return subject ? `Email: ${subject}` : `Email · ${action}`;
+
+  if (isSupabaseConfigured()) {
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("practice_members")
+      .select("user_id, email, display_name")
+      .eq("practice_id", practiceId);
+    for (const member of data ?? []) {
+      const userId = typeof member.user_id === "string" ? member.user_id : null;
+      const label =
+        (typeof member.display_name === "string" && member.display_name.trim()) ||
+        (typeof member.email === "string" && member.email.trim()) ||
+        null;
+      if (userId && label) labels.set(userId, label);
+    }
   }
-  if (action.includes("letter") || entityType === "letter") {
-    return subject ? `Letter: ${subject}` : `Letter · ${action}`;
+
+  return labels;
+}
+
+async function fillMissingActorEmails(
+  actorIds: string[],
+  labels: Map<string, string>,
+) {
+  const missing = [...new Set(actorIds)].filter(
+    (id) =>
+      id &&
+      !labels.has(id) &&
+      id !== "client-portal" &&
+      !id.startsWith("system:") &&
+      /^[0-9a-f-]{36}$/i.test(id),
+  );
+  if (!missing.length || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+  try {
+    const { getSupabaseAdmin } = await import("@/lib/supabase");
+    const admin = getSupabaseAdmin();
+    await Promise.all(
+      missing.slice(0, 40).map(async (id) => {
+        const { data } = await admin.auth.admin.getUserById(id);
+        const email = data.user?.email?.trim();
+        if (email) labels.set(id, email);
+      }),
+    );
+  } catch {
+    // Keep the log readable even if a former member can no longer be named.
   }
-  if (name) return `${action} · ${name}`;
-  return `${action} (${entityType})`;
 }
 
 /** Unified admin activity feed — audit trail + support tickets. */
-export async function listPracticeLogs(limit = 250): Promise<PracticeLogRow[]> {
+export async function listPracticeLogs(
+  page = 1,
+  pageSize = PRACTICE_LOG_PAGE_SIZE,
+): Promise<{ rows: PracticeLogRow[]; page: number; pageCount: number }> {
   const session = await requireSession();
-  assertPracticeAdmin(session.role);
+  assertCanViewLogs(session);
+  const safePage = Math.max(1, Math.floor(page) || 1);
+  const safeSize = Math.min(50, Math.max(1, Math.floor(pageSize) || PRACTICE_LOG_PAGE_SIZE));
+  const limit = 500;
+
+  function pageOf(all: PracticeLogRow[]) {
+    all.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    const pageCount = Math.max(1, Math.ceil(all.length / safeSize));
+    const current = Math.min(safePage, pageCount);
+    const start = (current - 1) * safeSize;
+    return {
+      rows: all.slice(start, start + safeSize),
+      page: current,
+      pageCount,
+    };
+  }
 
   const rows: PracticeLogRow[] = [];
   const clientNames = new Map<string, string>();
+  const actorLabels = await loadActorLabels(
+    session.practiceId,
+    session.userId,
+    session.email,
+  );
 
   if (isDemoMode()) {
     const { demoStore } = await import("@/server/demo/store");
@@ -62,22 +170,22 @@ export async function listPracticeLogs(limit = 250): Promise<PracticeLogRow[]> {
     for (const e of [...demoStore.auditEvents].reverse()) {
       if (e.practiceId !== session.practiceId) continue;
       const clientId = typeof e.clientId === "string" ? e.clientId : null;
-      rows.push({
-        id: `audit-${String(e.id)}`,
-        at: String(e.createdAt ?? new Date().toISOString()),
-        source: String(e.entityType ?? "activity"),
-        actor: typeof e.actorId === "string" ? e.actorId : null,
-        summary: summariseAction(
-          String(e.action ?? "event"),
-          String(e.entityType ?? "unknown"),
-          e.detail,
-        ),
-        detail: String(e.action ?? ""),
-        clientName: clientId ? clientNames.get(clientId) ?? null : null,
-      });
+      rows.push(
+        logRow({
+          id: `audit-${String(e.id)}`,
+          at: String(e.createdAt ?? new Date().toISOString()),
+          action: String(e.action ?? "event"),
+          entityType: String(e.entityType ?? "activity"),
+          actorId: typeof e.actorId === "string" ? e.actorId : null,
+          detail: e.detail,
+          clientId,
+          clientNames,
+          actorLabels,
+        }),
+      );
       if (rows.length >= limit) break;
     }
-    return rows;
+    return pageOf(rows);
   }
 
   if (isSupabaseConfigured()) {
@@ -98,44 +206,46 @@ export async function listPracticeLogs(limit = 250): Promise<PracticeLogRow[]> {
       .eq("practice_id", session.practiceId)
       .order("created_at", { ascending: false })
       .limit(limit);
+    await fillMissingActorEmails(
+      (events ?? []).map((e) => String(e.actor_id ?? "")),
+      actorLabels,
+    );
     for (const e of events ?? []) {
-      const clientId = e.client_id as string | null;
-      rows.push({
-        id: `audit-${e.id}`,
-        at: String(e.created_at),
-        source: String(e.entity_type ?? "activity"),
-        actor: (e.actor_id as string) ?? null,
-        summary: summariseAction(
-          String(e.action),
-          String(e.entity_type),
-          e.detail,
-        ),
-        detail: String(e.action),
-        clientName: clientId ? clientNames.get(clientId) ?? null : null,
-      });
+      rows.push(
+        logRow({
+          id: `audit-${e.id}`,
+          at: String(e.created_at),
+          action: String(e.action),
+          entityType: String(e.entity_type ?? "activity"),
+          actorId: (e.actor_id as string) ?? null,
+          detail: e.detail,
+          clientId: (e.client_id as string | null) ?? null,
+          clientNames,
+          actorLabels,
+        }),
+      );
     }
     const { data: tickets } = await supabase
       .from("support_tickets")
       .select("id, ticket_ref, subject, status, created_at")
       .eq("practice_id", session.practiceId)
       .order("created_at", { ascending: false })
-      .limit(80);
+      .limit(limit);
     for (const t of tickets ?? []) {
       rows.push({
         id: `ticket-${t.id}`,
         at: String(t.created_at),
-        source: "ticket",
+        source: practiceLogTypeLabel("ticket"),
         actor: null,
         summary: `Ticket ${t.ticket_ref}: ${t.subject}`,
         detail: String(t.status),
       });
     }
-    rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-    return rows.slice(0, limit);
+    return pageOf(rows);
   }
 
   const db = getDb();
-  if (!db) return [];
+  if (!db) return { rows: [], page: 1, pageCount: 1 };
 
   const named = await db
     .select({ id: clients.id, name: clients.name })
@@ -151,15 +261,19 @@ export async function listPracticeLogs(limit = 250): Promise<PracticeLogRow[]> {
     .limit(limit);
 
   for (const e of events) {
-    rows.push({
-      id: `audit-${e.id}`,
-      at: e.createdAt.toISOString(),
-      source: e.entityType,
-      actor: e.actorId,
-      summary: summariseAction(e.action, e.entityType, e.detail),
-      detail: e.action,
-      clientName: e.clientId ? clientNames.get(e.clientId) ?? null : null,
-    });
+    rows.push(
+      logRow({
+        id: `audit-${e.id}`,
+        at: e.createdAt.toISOString(),
+        action: e.action,
+        entityType: e.entityType,
+        actorId: e.actorId,
+        detail: e.detail,
+        clientId: e.clientId,
+        clientNames,
+        actorLabels,
+      }),
+    );
   }
 
   try {
@@ -168,12 +282,12 @@ export async function listPracticeLogs(limit = 250): Promise<PracticeLogRow[]> {
       .from(supportTickets)
       .where(eq(supportTickets.practiceId, session.practiceId))
       .orderBy(desc(supportTickets.createdAt))
-      .limit(80);
+      .limit(limit);
     for (const t of tickets) {
       rows.push({
         id: `ticket-${t.id}`,
         at: t.createdAt.toISOString(),
-        source: "ticket",
+        source: practiceLogTypeLabel("ticket"),
         actor: null,
         summary: `Ticket ${t.ticketRef}: ${t.subject}`,
         detail: t.status,
@@ -183,8 +297,7 @@ export async function listPracticeLogs(limit = 250): Promise<PracticeLogRow[]> {
     // Table may not exist until migration is applied.
   }
 
-  rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-  return rows.slice(0, limit);
+  return pageOf(rows);
 }
 
 export async function listSupportTickets() {

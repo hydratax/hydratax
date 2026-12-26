@@ -29,6 +29,7 @@ export type AccountBillingSummary = {
   subscriptions: SubscriptionFeatureSummary[];
   canManageBilling: boolean;
   stripeConfigured: boolean;
+  appleBilled: boolean;
 };
 
 export async function getAccountBillingSummary(): Promise<AccountBillingSummary> {
@@ -42,6 +43,7 @@ export async function getAccountBillingSummary(): Promise<AccountBillingSummary>
       subscriptions: [],
       canManageBilling: false,
       stripeConfigured,
+      appleBilled: false,
     };
   }
 
@@ -109,6 +111,9 @@ export async function getAccountBillingSummary(): Promise<AccountBillingSummary>
     subscriptions: collapseSubscriptionSummaries(subscriptions),
     canManageBilling: true,
     stripeConfigured,
+    appleBilled: subscriptions.some((row) =>
+      row.stripeSubscriptionId?.startsWith("apple:"),
+    ),
   };
 }
 
@@ -213,7 +218,8 @@ export async function cancelPracticeSubscriptions(): Promise<
       if (
         (s.practiceId === session.practiceId ||
           s.practiceId === memoryStore.practice.id) &&
-        (s.status === "active" || s.status === "trialing")
+        (s.status === "active" || s.status === "trialing") &&
+        !s.stripeSessionId?.startsWith("apple:")
       ) {
         s.status = "canceling";
         planKey = s.planKey;
@@ -265,7 +271,7 @@ export async function cancelPracticeSubscriptions(): Promise<
     const stripe = getStripe();
     for (const row of subs) {
       const subId = row.stripe_subscription_id as string | null;
-      if (!subId) continue;
+      if (!subId || subId.startsWith("apple:")) continue;
       try {
         // Always end at period/trial boundary — never revoke mid-trial.
         await stripe.subscriptions.update(subId, {
@@ -291,7 +297,10 @@ export async function cancelPracticeSubscriptions(): Promise<
     .from("practice_subscriptions")
     .update({ status: "canceling" })
     .eq("practice_id", session.practiceId)
-    .in("status", ["active", "trialing"]);
+    .in("status", ["active", "trialing"])
+    .or(
+      "stripe_subscription_id.is.null,stripe_subscription_id.not.like.apple:%",
+    );
 
   if (error) {
     return { ok: false, error: error.message };

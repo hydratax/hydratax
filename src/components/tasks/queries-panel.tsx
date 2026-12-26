@@ -18,6 +18,8 @@ import {
   type TaskUrgency,
 } from "@/lib/practice-tasks";
 import { ActionToast } from "@/components/ui/action-toast";
+import { ClientSearchSelect } from "@/components/client-search-select";
+import type { ClientSearchOption } from "@/lib/client-search";
 
 type Assignee = { userId: string; name: string; email: string };
 
@@ -53,7 +55,7 @@ export function QueriesPanel({
   canManageTasks = false,
 }: {
   tasks: PracticeTask[];
-  clients?: Array<{ id: string; name: string }>;
+  clients?: ClientSearchOption[];
   assignees: Assignee[];
   commentsByTask: Record<string, PracticeTaskComment[]>;
   canManageTasks?: boolean;
@@ -150,7 +152,9 @@ export function QueriesPanel({
           assigneeUserIds: newAssignees,
           urgency: newUrgency,
           dueDate: newDueDate || undefined,
-          clientId: newClientId || undefined,
+          clientId:
+            clients.find((client) => client.key === newClientId)?.id ||
+            undefined,
           attachment: newAttachment ?? undefined,
         });
         setNewTitle("");
@@ -314,18 +318,11 @@ export function QueriesPanel({
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-sm font-semibold text-ink">
                 Client profile (optional)
-                <select
-                  className="input mt-1.5 font-normal"
+                <ClientSearchSelect
+                  options={clients}
                   value={newClientId}
-                  onChange={(e) => setNewClientId(e.target.value)}
-                >
-                  <option value="">No client linked</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setNewClientId}
+                />
               </label>
               <div className="block text-sm font-semibold text-ink">
                 <span>Attach file (optional, max 10 MB)</span>

@@ -12,6 +12,11 @@ import {
   type DeskFilterColor,
 } from "@/lib/desk-filter-prefs";
 import { maskUtr } from "@/lib/mask-identifiers";
+import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+  type ClientSearchFields,
+} from "@/lib/client-search";
 import type { ClientCompaniesHouseSnapshot } from "@/server/companies-house/enrich-client";
 import {
   filingStatusFromSnapshot,
@@ -32,6 +37,7 @@ export type ClientListItem = {
   nino?: string | null;
   contactPhone?: string | null;
   address?: string | null;
+  search?: ClientSearchFields;
   isVatRegistered: boolean;
   isEmployer: boolean;
   companiesHouse?: ClientCompaniesHouseSnapshot | null;
@@ -47,30 +53,26 @@ const FILTER_DEFAULTS = [
   { id: "any_overdue", label: "Any overdue" },
 ] as const;
 
-function matchesClientSearch(client: ClientListItem, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const qCompact = q.replace(/[\s-]+/g, "");
-  const typeLabel = client.type.replace("_", " ");
-  const haystack = [
-    client.name,
-    typeLabel,
-    client.vrn,
-    client.utr,
-    client.nino,
-    client.companyNumber,
-    client.contactPhone,
-    client.address,
-    client.companiesHouse?.registeredOffice,
-    client.slug,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  return (
-    haystack.includes(q) ||
-    (qCompact.length > 0 && haystack.replace(/[\s-]+/g, "").includes(qCompact))
-  );
+function clientMatchesQuery(client: ClientListItem, query: string): boolean {
+  return matchesClientSearch(query, {
+    name: client.name,
+    utr: client.utr,
+    nino: client.nino,
+    phone: client.contactPhone,
+    dateOfBirths: client.search?.dateOfBirths,
+    utrs: client.search?.utrs,
+    ninos: client.search?.ninos,
+    phones: client.search?.phones,
+    extra: [
+      client.type.replace("_", " "),
+      client.vrn,
+      client.companyNumber,
+      client.address,
+      client.companiesHouse?.registeredOffice,
+      client.slug,
+      ...(client.search?.extra ?? []),
+    ],
+  });
 }
 
 function urgencyColor(
@@ -215,7 +217,7 @@ export function ClientsList({
       enriched.filter(
         (row) =>
           matchesFilingFilter(row.status, activeMapsTo) &&
-          matchesClientSearch(row.client, searchQuery),
+          clientMatchesQuery(row.client, searchQuery),
       ),
     [enriched, activeMapsTo, searchQuery],
   );
@@ -233,7 +235,7 @@ export function ClientsList({
             id="clients-search"
             type="search"
             className="input max-w-md"
-            placeholder="Search name, company number, UTR, VRN…"
+            placeholder={CLIENT_SEARCH_PLACEHOLDER}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />

@@ -3,6 +3,7 @@ import Image from "next/image";
 import { LEGAL_COMPANY } from "@/lib/legal";
 import { PRACTICE_TRIAL } from "@/lib/trial";
 import { CookieSettingsButton } from "@/components/analytics/consent-manager";
+import { isNativeAppServerRequest } from "@/server/native-request";
 
 const COLUMNS = [
   {
@@ -69,10 +70,19 @@ const COLUMNS = [
   },
 ] as const;
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const nativeApp = await isNativeAppServerRequest();
+  const columns = nativeApp
+    ? COLUMNS.map((col) => ({
+        ...col,
+        links: col.links.filter((link) => !link.href.startsWith("/pricing")),
+      })).filter((col) => col.links.length > 0)
+    : COLUMNS;
+
   return (
     <footer className="border-t border-line/80 bg-gradient-to-b from-[#f7fbfa] to-white text-ink">
       <div className="mx-auto max-w-6xl px-4 py-14 md:px-6">
+        {nativeApp ? null : (
         <div className="gloss-card relative mb-10 overflow-hidden rounded-2xl border border-sea/20 bg-white/90 px-5 py-5 shadow-[0_18px_40px_-28px_rgba(15,118,110,0.35)] md:flex md:items-center md:justify-between md:gap-6">
           <div className="gloss-shine" aria-hidden />
           <div className="relative">
@@ -90,6 +100,7 @@ export function SiteFooter() {
             View Practice plans
           </Link>
         </div>
+        )}
         <div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
           <div>
             <Link href="/" className="inline-flex items-center gap-2.5">
@@ -124,7 +135,7 @@ export function SiteFooter() {
             </p>
           </div>
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {COLUMNS.map((col) => (
+            {columns.map((col) => (
               <div key={col.title}>
                 <p className="text-xs font-bold uppercase tracking-[0.14em] text-sea">
                   {col.title}

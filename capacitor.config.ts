@@ -20,8 +20,6 @@ const config: CapacitorConfig = {
       "*.netlify.app",
       "accounts.google.com",
       "*.supabase.co",
-      "checkout.stripe.com",
-      "*.stripe.com",
     ],
   },
   plugins: {
@@ -39,6 +37,7 @@ const config: CapacitorConfig = {
     contentInset: "automatic",
     preferredContentMode: "mobile",
     scheme: "HydraTax",
+    appendUserAgent: "HydraTaxApp/1.0",
   },
   android: {
     allowMixedContent: false,

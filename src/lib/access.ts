@@ -6,7 +6,8 @@ export type ModuleAccess =
   | "invoices"
   | "self_assessment"
   | "performance"
-  | "admin";
+  | "admin"
+  | "logs";
 
 export const MODULE_ACCESS_OPTIONS: {
   value: ModuleAccess;
@@ -52,6 +53,11 @@ export const MODULE_ACCESS_OPTIONS: {
     value: "admin",
     label: "Admin",
     blurb: "Tasks & internal team chat only — allocate tasks to team members, no tax filings.",
+  },
+  {
+    value: "logs",
+    label: "Logs",
+    blurb: "See practice activity: who changed what, and for which client.",
   },
 ];
 
@@ -127,6 +133,7 @@ const BY_ACCESS: Record<ModuleAccess, AppModule[]> = {
   ],
   performance: ["overview", "performance"],
   admin: ["overview", "tasks", "communications"],
+  logs: ["overview"],
 };
 
 export function modulesForAccess(access: ModuleAccess): Set<AppModule> {
@@ -139,7 +146,8 @@ export function normaliseModuleAccesses(
 ): ModuleAccess[] {
   const valid = new Set(MODULE_ACCESS_OPTIONS.map((o) => o.value));
   const list = [...new Set(input ?? [])].filter((v) => valid.has(v));
-  if (list.includes("full")) return ["full"];
+  const logs = list.includes("logs");
+  if (list.includes("full")) return logs ? ["full", "logs"] : ["full"];
   return list;
 }
 
@@ -149,7 +157,7 @@ export function primaryModuleAccess(
 ): ModuleAccess {
   const norm = normaliseModuleAccesses(list);
   if (norm.includes("full")) return "full";
-  return norm[0] ?? "payroll";
+  return norm.find((value) => value !== "logs") ?? norm[0] ?? "payroll";
 }
 
 const SHORT_MODULE_LABEL: Record<ModuleAccess, string> = {
@@ -161,7 +169,17 @@ const SHORT_MODULE_LABEL: Record<ModuleAccess, string> = {
   self_assessment: "Self Assessment",
   performance: "Performance",
   admin: "Admin",
+  logs: "Logs",
 };
+
+/** Practice logs stay with the account holder unless they grant Logs on invite. */
+export function canViewPracticeLogs(session: {
+  role: "owner" | "admin" | "practitioner" | "readonly";
+  moduleAccesses: readonly ModuleAccess[];
+}): boolean {
+  if (session.role === "owner") return true;
+  return session.moduleAccesses.includes("logs");
+}
 
 /** Human label for one or more modules, e.g. "Payroll + VAT" or "Full access". */
 export function moduleAccessLabel(

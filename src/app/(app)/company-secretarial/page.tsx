@@ -7,7 +7,9 @@ import { pricingHashForModule } from "@/lib/entitlements";
 import { listClients } from "@/server/actions/clients";
 import { getPracticeEntitlements } from "@/server/actions/account";
 import { requireSession } from "@/server/auth/session";
+import { isNativeAppServerRequest } from "@/server/native-request";
 import type { ClientCompaniesHouseSnapshot } from "@/server/companies-house/enrich-client";
+import { searchFieldsFromClient } from "@/lib/client-search";
 
 export const metadata = {
   title: "Company Secretarial — HydraTax",
@@ -19,7 +21,11 @@ export default async function CompanySecretarialLandingPage() {
   const unlocked = entitlements.modules.includes("company_secretarial");
 
   if (!unlocked) {
-    redirect(`/pricing#${pricingHashForModule("company_secretarial")}`);
+    redirect(
+      (await isNativeAppServerRequest())
+        ? "/subscribe"
+        : `/pricing#${pricingHashForModule("company_secretarial")}`,
+    );
   }
 
   const clients = await listClients();
@@ -42,6 +48,10 @@ export default async function CompanySecretarialLandingPage() {
       confirmationDue: formatDueShort(
         ch?.confirmationStatementNextDue ?? null,
       ),
+      utr: c.utr,
+      nino: c.nino,
+      contactPhone: c.contactPhone,
+      search: searchFieldsFromClient(c),
     };
   });
 

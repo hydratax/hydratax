@@ -16,6 +16,11 @@ import {
 } from "@/lib/desk-filter-prefs";
 import { maskUtr } from "@/lib/mask-identifiers";
 import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+  type ClientSearchFields,
+} from "@/lib/client-search";
+import {
   ctStatusLabel,
   matchesCtFilter,
   type CtClientFilter,
@@ -27,6 +32,9 @@ export type CtClientListItem = {
   slug: string;
   name: string;
   utr: string | null;
+  nino?: string | null;
+  contactPhone?: string | null;
+  search?: ClientSearchFields;
   ct: CtClientSummary;
   /** Practice custom status id (e.g. "Lost client"), if assigned on this desk. */
   customStatus?: string | null;
@@ -47,13 +55,17 @@ const MAP_OPTIONS = FILTER_DEFAULTS.filter((f) => f.id !== "all").map((f) => ({
 }));
 
 function matchesSearch(client: CtClientListItem, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    client.name.toLowerCase().includes(q) ||
-    (client.utr ?? "").toLowerCase().includes(q) ||
-    client.slug.toLowerCase().includes(q)
-  );
+  return matchesClientSearch(query, {
+    name: client.name,
+    utr: client.utr,
+    nino: client.nino,
+    phone: client.contactPhone,
+    dateOfBirths: client.search?.dateOfBirths,
+    utrs: client.search?.utrs,
+    ninos: client.search?.ninos,
+    phones: client.search?.phones,
+    extra: [client.slug, ...(client.search?.extra ?? [])],
+  });
 }
 
 export function CtClientsList({ clients }: { clients: CtClientListItem[] }) {
@@ -112,7 +124,7 @@ export function CtClientsList({ clients }: { clients: CtClientListItem[] }) {
         id="ct-clients-search"
         type="search"
         className="input max-w-md"
-        placeholder="Search name, company UTR…"
+        placeholder={CLIENT_SEARCH_PLACEHOLDER}
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
       />

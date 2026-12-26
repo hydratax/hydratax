@@ -20,6 +20,11 @@ import {
   type VatClientFilter,
   type VatClientSummary,
 } from "@/lib/vat-client-status";
+import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+  type ClientSearchFields,
+} from "@/lib/client-search";
 
 export type VatClientListItem = {
   id: string;
@@ -27,6 +32,10 @@ export type VatClientListItem = {
   name: string;
   type: "sole_trader" | "limited_company" | "partnership";
   vrn: string | null;
+  utr?: string | null;
+  nino?: string | null;
+  contactPhone?: string | null;
+  search?: ClientSearchFields;
   vat: VatClientSummary;
   /** Practice custom status id (e.g. "Lost client"), if assigned on this desk. */
   customStatus?: string | null;
@@ -47,13 +56,17 @@ const MAP_OPTIONS = FILTER_DEFAULTS.filter((f) => f.id !== "all").map((f) => ({
 }));
 
 function matchesSearch(client: VatClientListItem, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    client.name.toLowerCase().includes(q) ||
-    (client.vrn ?? "").toLowerCase().includes(q) ||
-    client.slug.toLowerCase().includes(q)
-  );
+  return matchesClientSearch(query, {
+    name: client.name,
+    utr: client.utr,
+    nino: client.nino,
+    phone: client.contactPhone,
+    dateOfBirths: client.search?.dateOfBirths,
+    utrs: client.search?.utrs,
+    ninos: client.search?.ninos,
+    phones: client.search?.phones,
+    extra: [client.vrn, client.slug, ...(client.search?.extra ?? [])],
+  });
 }
 
 export function VatClientsList({
@@ -120,7 +133,7 @@ export function VatClientsList({
         id="vat-clients-search"
         type="search"
         className="input max-w-md"
-        placeholder="Search name, VRN…"
+        placeholder={CLIENT_SEARCH_PLACEHOLDER}
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
       />

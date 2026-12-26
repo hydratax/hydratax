@@ -1,15 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { SignOutButton } from "@/components/sign-out-button";
+import { RaiseTicketButton } from "@/components/support/raise-ticket-button";
+import { ExitPresentationDemoButton } from "@/components/exit-presentation-demo-button";
 
 const TOP_LEVEL_PATHS = new Set([
   "/dashboard",
   "/clients",
   "/tasks",
   "/chat",
-  "/settings/account",
 ]);
+
+type NavItem = { href: string; label: string };
 
 function titleForPath(pathname: string, isSingleUser = false): string {
   if (pathname.startsWith("/dashboard")) return "HydraTax";
@@ -24,6 +29,7 @@ function titleForPath(pathname: string, isSingleUser = false): string {
   if (pathname.startsWith("/chat")) return "Team Chat";
   if (pathname.startsWith("/settings")) return "Account";
   if (pathname.startsWith("/company-secretarial")) return "Secretarial";
+  if (pathname.startsWith("/subscribe")) return "Plans";
   return "HydraTax";
 }
 
@@ -40,6 +46,10 @@ export function NativeAppChrome({
   userEmail,
   isSingleUser = false,
   isAdminTasksOnly = false,
+  canManageTeam = false,
+  canViewLogs = false,
+  platformAdmin = false,
+  presentationDemo = false,
 }: {
   children: React.ReactNode;
   unreadTasksCount?: number;
@@ -47,18 +57,61 @@ export function NativeAppChrome({
   userEmail?: string | null;
   isSingleUser?: boolean;
   isAdminTasksOnly?: boolean;
+  canManageTeam?: boolean;
+  canViewLogs?: boolean;
+  platformAdmin?: boolean;
+  presentationDemo?: boolean;
 }) {
   const pathname = usePathname() || "/dashboard";
   const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const showBack = !TOP_LEVEL_PATHS.has(pathname);
   const title = titleForPath(pathname, isSingleUser);
   const isFullScreenChat = pathname.startsWith("/chat");
+  const settingsItems: NavItem[] = isSingleUser
+    ? []
+    : [
+        { href: "/settings/letterhead", label: "Practice branding" },
+        { href: "/settings/channels", label: "Channels" },
+        { href: "/settings/password-protection", label: "Password protection" },
+        ...(canViewLogs ? [{ href: "/settings/logs", label: "Logs" }] : []),
+        ...(canManageTeam
+          ? [{ href: "/settings/team", label: "Team & roles" }]
+          : []),
+      ];
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setSettingsOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setSettingsOpen(false);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    setSettingsOpen(false);
+  }
 
   const tabs = isAdminTasksOnly
     ? [
         { href: "/tasks", label: "Tasks", badge: unreadTasksCount, icon: "tasks" as const },
         { href: "/chat", label: "Chat", badge: unreadChatCount, icon: "chat" as const },
-        { href: "/settings/account", label: "More", badge: 0, icon: "more" as const },
       ]
     : [
         { href: "/dashboard", label: "Home", badge: 0, icon: "home" as const },
@@ -72,7 +125,6 @@ export function NativeAppChrome({
         ...(!isSingleUser
           ? [{ href: "/chat", label: "Chat", badge: unreadChatCount, icon: "chat" as const }]
           : []),
-        { href: "/settings/account", label: "More", badge: 0, icon: "more" as const },
       ];
 
   return (
@@ -124,16 +176,116 @@ export function NativeAppChrome({
           </h1>
 
           <div className="flex w-16 shrink-0 items-center justify-end">
-            <Link
-              href="/settings/account"
-              aria-label="Account settings"
+            <button
+              type="button"
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+              aria-controls="native-app-menu"
+              onClick={() => {
+                setMenuOpen((open) => !open);
+                if (menuOpen) setSettingsOpen(false);
+              }}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-sea/20 bg-sea/10 text-xs font-bold text-sea active:scale-95"
             >
               {initialsFromEmail(userEmail)}
-            </Link>
+            </button>
           </div>
         </div>
       </header>
+
+      {menuOpen ? (
+        <>
+          <button
+            type="button"
+            className="fixed inset-0 z-[60] bg-ink/40"
+            aria-label="Close menu"
+            onClick={closeMenu}
+          />
+          <div
+            id="native-app-menu"
+            className="fixed inset-x-0 z-[70] overflow-y-auto overscroll-contain border-b border-line bg-white px-4 py-4 shadow-lg"
+            style={{
+              top: "calc(56px + env(safe-area-inset-top))",
+              bottom: 0,
+              paddingBottom: "calc(24px + env(safe-area-inset-bottom))",
+            }}
+          >
+            <nav className="mx-auto flex w-full max-w-3xl flex-col gap-0.5 text-base font-semibold">
+              {userEmail ? (
+                <p className="truncate px-3 pb-2 text-xs text-ink-soft">
+                  {userEmail}
+                </p>
+              ) : null}
+
+              <RaiseTicketButton variant="menu" userEmail={userEmail} />
+
+              <Link
+                href="/settings/account"
+                className="rounded-lg px-3 py-3 text-ink"
+                onClick={closeMenu}
+              >
+                Account
+              </Link>
+              {platformAdmin ? (
+                <>
+                  {presentationDemo ? (
+                    <ExitPresentationDemoButton
+                      className="rounded-lg px-3 py-3 text-left text-ink"
+                      onDone={closeMenu}
+                    />
+                  ) : (
+                    <Link
+                      href="/sales-demo"
+                      className="rounded-lg px-3 py-3 text-ink"
+                      onClick={closeMenu}
+                    >
+                      Sales demo
+                    </Link>
+                  )}
+                  <Link
+                    href="/admin"
+                    className="rounded-lg px-3 py-3 text-ink"
+                    onClick={closeMenu}
+                  >
+                    Admin
+                  </Link>
+                </>
+              ) : null}
+              {settingsItems.length > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    className="flex w-full items-center rounded-lg px-3 py-3 text-left text-ink"
+                    aria-expanded={settingsOpen}
+                    onClick={() => setSettingsOpen((open) => !open)}
+                  >
+                    <span className="flex-1">Settings</span>
+                    <span className="text-sm text-ink-soft" aria-hidden>
+                      {settingsOpen ? "▾" : "›"}
+                    </span>
+                  </button>
+                  {settingsOpen
+                    ? settingsItems.map((item) => (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className="rounded-lg py-3 pl-6 pr-3 text-ink"
+                          onClick={closeMenu}
+                        >
+                          {item.label}
+                        </Link>
+                      ))
+                    : null}
+                </>
+              ) : null}
+              <SignOutButton
+                next="/sign-in"
+                className="rounded-lg px-3 py-3 text-left text-ink"
+              />
+            </nav>
+          </div>
+        </>
+      ) : null}
 
       {/* Main app content area (padded below fixed top bar & above fixed bottom tab bar) */}
       <main
@@ -210,7 +362,7 @@ function TabIcon({
   name,
   active,
 }: {
-  name: "home" | "clients" | "tasks" | "chat" | "more";
+  name: "home" | "clients" | "tasks" | "chat";
   active: boolean;
 }) {
   const sw = active ? 2.2 : 1.8;
@@ -243,13 +395,6 @@ function TabIcon({
       return (
         <svg width="22" height="22" viewBox="0 0 24 24" fill={active ? "rgba(15,118,110,0.14)" : "none"} stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
           <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-        </svg>
-      );
-    case "more":
-      return (
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
       );
   }

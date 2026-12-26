@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ClientsList, type ClientListItem } from "@/components/clients-list";
+import { type ClientListItem } from "@/components/clients-list";
 import { SaDirectorsList } from "@/components/sa-directors-list";
+import { AllClientsSearch } from "@/components/all-clients-search";
 import {
   VatClientsList,
   type VatClientListItem,
@@ -244,27 +245,13 @@ export function DashboardClientFilters({
             />
           ) : null}
           {activeFilter === "clients" ? (
-            <>
-              {clients.length > 0 ? <ClientsList clients={clients} /> : null}
-              {!saEmpty ? (
-                <div
-                  className={
-                    clients.length > 0 ? "mt-8 border-t border-line pt-6" : ""
-                  }
-                >
-                  <h3 className="display text-xl text-ink">
-                    Self Assessment people
-                  </h3>
-                  <p className="mt-1 mb-4 text-sm text-ink-soft">
-                    Sole traders and company officers with personal returns.
-                  </p>
-                  <SaDirectorsList
-                    directors={saDirectors}
-                    soleTraders={saSoleTraders}
-                  />
-                </div>
-              ) : null}
-            </>
+            <AllClientsSearch
+              directors={saDirectors}
+              soleTraders={saSoleTraders}
+              companies={clients.filter(
+                (client) => client.type === "limited_company",
+              )}
+            />
           ) : null}
         </section>
       )}

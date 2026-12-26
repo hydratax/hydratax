@@ -5,6 +5,7 @@ import { pricingHashForModule } from "@/lib/entitlements";
 import { formatDueShort } from "@/lib/filing-due";
 import { getPracticeEntitlements } from "@/server/actions/account";
 import { requireSession } from "@/server/auth/session";
+import { isNativeAppServerRequest } from "@/server/native-request";
 import { resolveClientFromRef } from "@/server/clients/resolve-client-page";
 import type { ClientCompaniesHouseSnapshot } from "@/server/companies-house/enrich-client";
 
@@ -20,7 +21,11 @@ export default async function CompanySecretarialDeskPage({
   await requireSession();
   const entitlements = await getPracticeEntitlements();
   if (!entitlements.modules.includes("company_secretarial")) {
-    redirect(`/pricing#${pricingHashForModule("company_secretarial")}`);
+    redirect(
+      (await isNativeAppServerRequest())
+        ? "/subscribe"
+        : `/pricing#${pricingHashForModule("company_secretarial")}`,
+    );
   }
 
   const { clientId: ref } = await params;

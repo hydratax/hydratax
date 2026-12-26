@@ -2,6 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { SecretarialCompanyCard } from "@/components/company-secretarial/secretarial-company-card";
+import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+  type ClientSearchFields,
+} from "@/lib/client-search";
 
 export type SecretarialCompanyListItem = {
   href: string;
@@ -10,20 +15,32 @@ export type SecretarialCompanyListItem = {
   status: string | null;
   addressSnippet: string | null;
   confirmationDue: string | null;
+  utr?: string | null;
+  nino?: string | null;
+  contactPhone?: string | null;
+  search?: ClientSearchFields;
 };
 
 function matchesCompanySearch(
   company: SecretarialCompanyListItem,
   query: string,
 ): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    company.name.toLowerCase().includes(q) ||
-    (company.companyNumber ?? "").toLowerCase().includes(q) ||
-    (company.status ?? "").toLowerCase().includes(q) ||
-    (company.addressSnippet ?? "").toLowerCase().includes(q)
-  );
+  return matchesClientSearch(query, {
+    name: company.name,
+    utr: company.utr,
+    nino: company.nino,
+    phone: company.contactPhone,
+    dateOfBirths: company.search?.dateOfBirths,
+    utrs: company.search?.utrs,
+    ninos: company.search?.ninos,
+    phones: company.search?.phones,
+    extra: [
+      company.companyNumber,
+      company.status,
+      company.addressSnippet,
+      ...(company.search?.extra ?? []),
+    ],
+  });
 }
 
 export function SecretarialCompanyList({
@@ -45,7 +62,7 @@ export function SecretarialCompanyList({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by company name or number"
+          placeholder={CLIENT_SEARCH_PLACEHOLDER}
           className="input w-full"
           autoComplete="off"
         />

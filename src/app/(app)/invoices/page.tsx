@@ -7,6 +7,7 @@ import {
 } from "@/server/actions/invoices";
 import { getPaymentGatewayStatus } from "@/server/actions/payment-gateways";
 import { listClients } from "@/server/actions/clients";
+import { searchFieldsFromClient } from "@/lib/client-search";
 import { requireModule } from "@/server/auth/session";
 import { getPracticeLetterhead } from "@/server/actions/letterhead";
 import { formatPracticePaymentInstructions } from "@/lib/desk-profile";
@@ -49,6 +50,7 @@ export default async function PracticeInvoicesPage({
       name: c.name,
       email: c.contactEmail ?? null,
       type: c.type,
+      search: searchFieldsFromClient(c),
     }));
 
   if (clientOptions.length === 0) {
@@ -95,6 +97,12 @@ export default async function PracticeInvoicesPage({
     slug: c.slug,
     name: c.name,
     type: c.type,
+    utr: clients.find((row) => row.id === c.id)?.utr ?? null,
+    nino: clients.find((row) => row.id === c.id)?.nino ?? null,
+    companyNumber: clients.find((row) => row.id === c.id)?.companyNumber ?? null,
+    contactPhone: clients.find((row) => row.id === c.id)?.contactPhone ?? null,
+    address: clients.find((row) => row.id === c.id)?.address ?? null,
+    search: c.search,
     invoices: deriveInvoiceClientSummary(
       (byClient.get(c.id) ?? []).map((inv) => ({
         status: inv.status,

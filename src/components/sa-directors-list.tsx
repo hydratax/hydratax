@@ -31,6 +31,10 @@ import {
 } from "@/lib/client-work-stage";
 import type { PracticeDirector } from "@/server/actions/sa-directors";
 import { personKeySlug } from "@/lib/sa-taxpayer";
+import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+} from "@/lib/client-search";
 
 type SoleTrader = {
   id: string;
@@ -41,6 +45,7 @@ type SoleTrader = {
   nino: string | null;
   contactPhone?: string | null;
   address?: string | null;
+  dateOfBirth?: string | null;
   filing?: PracticeDirector["filing"];
   workStage?: ClientWorkStage;
   customStatus?: string | null;
@@ -71,6 +76,7 @@ export function SaDirectorsList({
   soleTraders,
   singleUser = false,
   saUnlocked = true,
+  upgradeHref = "/pricing#self-assessment",
   externalQuery,
   hideControls = false,
 }: {
@@ -78,6 +84,7 @@ export function SaDirectorsList({
   soleTraders: SoleTrader[];
   singleUser?: boolean;
   saUnlocked?: boolean;
+  upgradeHref?: string;
   externalQuery?: string;
   hideControls?: boolean;
 }) {
@@ -119,8 +126,6 @@ export function SaDirectorsList({
       : null;
 
   const filteredDirectors = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const qCompact = q.replace(/[\s-]+/g, "");
     return directors.filter((d) => {
       const stage = stageOf(d);
       if (
@@ -132,31 +137,23 @@ export function SaDirectorsList({
       ) {
         return false;
       }
-      if (!q) return true;
-      const haystack = [
-        d.fullName,
-        d.taxpayer?.nino,
-        d.taxpayer?.utr,
-        d.taxpayer?.phone,
-        d.taxpayer?.address,
-        d.taxpayer?.email,
-        d.taxpayer?.tradingAs,
-        ...d.companies.flatMap((c) => [c.companyName, c.companyNumber]),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return (
-        haystack.includes(q) ||
-        (qCompact.length > 0 &&
-          haystack.replace(/[\s-]+/g, "").includes(qCompact))
-      );
+      return matchesClientSearch(query, {
+        name: d.fullName,
+        dateOfBirth: d.taxpayer?.dateOfBirth,
+        utr: d.taxpayer?.utr,
+        nino: d.taxpayer?.nino,
+        phone: d.taxpayer?.phone,
+        extra: [
+          d.taxpayer?.address,
+          d.taxpayer?.email,
+          d.taxpayer?.tradingAs,
+          ...d.companies.flatMap((c) => [c.companyName, c.companyNumber]),
+        ],
+      });
     });
   }, [directors, query, activeMapsTo, filterPrefs.prefs]);
 
   const filteredSole = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const qCompact = q.replace(/[\s-]+/g, "");
     return soleTraders.filter((c) => {
       const stage = stageOf(c);
       if (
@@ -168,22 +165,14 @@ export function SaDirectorsList({
       ) {
         return false;
       }
-      if (!q) return true;
-      const haystack = [
-        c.name,
-        c.utr,
-        c.nino,
-        c.contactPhone,
-        c.address,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return (
-        haystack.includes(q) ||
-        (qCompact.length > 0 &&
-          haystack.replace(/[\s-]+/g, "").includes(qCompact))
-      );
+      return matchesClientSearch(query, {
+        name: c.name,
+        dateOfBirth: c.dateOfBirth,
+        utr: c.utr,
+        nino: c.nino,
+        phone: c.contactPhone,
+        extra: [c.address],
+      });
     });
   }, [soleTraders, query, activeMapsTo, filterPrefs.prefs]);
 
@@ -219,7 +208,7 @@ export function SaDirectorsList({
             <input
               type="search"
               className="input max-w-md"
-              placeholder="Search name, NINO, Personal UTR…"
+              placeholder={CLIENT_SEARCH_PLACEHOLDER}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -292,7 +281,7 @@ export function SaDirectorsList({
             </ol>
             <div>
               <PendingLink
-                href={saUnlocked ? "/clients/new?desk=sa" : "/pricing#self-assessment"}
+                href={saUnlocked ? "/clients/new?desk=sa" : upgradeHref}
                 className="btn btn-primary"
                 pendingLabel="Opening…"
               >

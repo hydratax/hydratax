@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies, headers } from "next/headers";
-import { isNativeAppUserAgent } from "@/lib/native-app";
+import { isNativeAppUserAgent, planUpgradeHref } from "@/lib/native-app";
 import { NativeClientsCardsView } from "@/components/mobile/native-clients-list";
 import { listClients } from "@/server/actions/clients";
 import { getPracticeEntitlements } from "@/server/actions/account";
@@ -19,6 +19,7 @@ import {
 } from "@/components/ct-clients-list";
 import { RefreshCompaniesHouseButton } from "@/components/refresh-companies-house-button";
 import { SaDirectorsList } from "@/components/sa-directors-list";
+import { AllClientsSearch } from "@/components/all-clients-search";
 import { PartnershipDeskList } from "@/components/partnership-desk-list";
 import type { ClientCompaniesHouseSnapshot } from "@/server/companies-house/enrich-client";
 import { clientSlugFor } from "@/lib/client-slug";
@@ -29,6 +30,7 @@ import { deriveVatClientSummary } from "@/lib/vat-client-status";
 import { deriveCtClientSummary } from "@/lib/ct-client-status";
 import { normalizeWorkStage } from "@/lib/client-work-stage";
 import { loadSaDeskRows } from "@/server/sa/load-sa-desk-rows";
+import { searchFieldsFromClient } from "@/lib/client-search";
 
 type Desk = "all" | "sa" | "partnership" | "ct600" | "vat" | "payroll";
 
@@ -263,7 +265,11 @@ export default async function ClientsPage({ searchParams }: Props) {
               </>
             ) : hasProfile ? (
               <Link
-                href={saUnlocked ? "/clients/new?desk=sa" : "/pricing#self-assessment"}
+                href={
+                  saUnlocked
+                    ? "/clients/new?desk=sa"
+                    : planUpgradeHref(isNativeApp, "/pricing#self-assessment")
+                }
                 className="btn btn-primary text-sm"
               >
                 {saUnlocked ? "Add filer" : "Upgrade to Start"}
@@ -277,6 +283,7 @@ export default async function ClientsPage({ searchParams }: Props) {
           soleTraders={soleTraders}
           singleUser={isSingleUser}
           saUnlocked={saUnlocked}
+          upgradeHref={planUpgradeHref(isNativeApp, "/pricing#self-assessment")}
         />
       </div>
     );
@@ -301,6 +308,10 @@ export default async function ClientsPage({ searchParams }: Props) {
     companyNumber: c.companyNumber,
     utr: c.utr,
     vrn: c.vrn,
+    nino: c.nino,
+    contactPhone: c.contactPhone,
+    address: c.address,
+    search: searchFieldsFromClient(c),
     isVatRegistered: c.isVatRegistered,
     isEmployer: c.isEmployer,
     companiesHouse:
@@ -318,6 +329,10 @@ export default async function ClientsPage({ searchParams }: Props) {
       type: c.type,
       accountsOfficeRef: c.accountsOfficeRef,
       payeRef: c.payeRef,
+      utr: c.utr,
+      nino: c.nino,
+      contactPhone: c.contactPhone,
+      search: searchFieldsFromClient(c),
       employeeCount: 0,
       customStatus: c.deskProfile?.customStatuses?.paye ?? null,
       payroll: derivePayrollClientSummary([], []),
@@ -334,6 +349,10 @@ export default async function ClientsPage({ searchParams }: Props) {
         name: c.name,
         type: c.type,
         vrn: c.vrn,
+        utr: c.utr,
+        nino: c.nino,
+        contactPhone: c.contactPhone,
+        search: searchFieldsFromClient(c),
         customStatus: profile?.customStatuses?.vat ?? null,
         vat: deriveVatClientSummary({
           returns: [],
@@ -357,6 +376,9 @@ export default async function ClientsPage({ searchParams }: Props) {
         slug: clientSlugFor({ id: c.id, name: c.name }, peers),
         name: c.name,
         utr: c.utr,
+        nino: c.nino,
+        contactPhone: c.contactPhone,
+        search: searchFieldsFromClient(c),
         customStatus: c.deskProfile?.customStatuses?.ct ?? null,
         ct: deriveCtClientSummary({
           returns: [],
@@ -415,11 +437,11 @@ export default async function ClientsPage({ searchParams }: Props) {
 
   const singleUserAddHref =
     desk === "vat" && !entitlements.modules.includes("vat")
-      ? "/pricing#vat"
+      ? planUpgradeHref(isNativeApp, "/pricing#vat")
       : desk === "ct600" && !entitlements.modules.includes("corporation_tax")
-        ? "/pricing#ct600"
+        ? planUpgradeHref(isNativeApp, "/pricing#ct600")
         : desk === "payroll" && !entitlements.modules.includes("payroll")
-          ? "/pricing#payroll"
+          ? planUpgradeHref(isNativeApp, "/pricing#payroll")
           : addClientHref;
 
   return (
@@ -492,7 +514,7 @@ export default async function ClientsPage({ searchParams }: Props) {
         <NativeClientsCardsView
           directors={saDesk?.directors ?? []}
           soleTraders={saDesk?.soleTraders ?? []}
-          companies={items}
+          companies={items.filter((c) => c.type === "limited_company")}
         />
       ) : desk === "all" ? (
         <>
@@ -500,78 +522,16 @@ export default async function ClientsPage({ searchParams }: Props) {
             <NativeClientsCardsView
               directors={saDesk?.directors ?? []}
               soleTraders={saDesk?.soleTraders ?? []}
-              companies={items}
+              companies={items.filter((c) => c.type === "limited_company")}
             />
           </div>
           <div className="hidden space-y-8 md:block">
-          <section className="space-y-3">
-            {!isNativeApp ? (
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h2 className="display text-2xl text-ink">Self Assessment</h2>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    People — directors, shareholders and sole traders.
-                  </p>
-                </div>
-                <Link
-                  href="/clients?desk=sa"
-                  className="text-sm font-semibold text-sea hover:underline"
-                >
-                  Open SA desk →
-                </Link>
-              </div>
-            ) : null}
-            {hasSaPeople && saDesk ? (
-              <SaDirectorsList
-                directors={saDesk.directors}
-                soleTraders={saDesk.soleTraders}
-              />
-            ) : !isNativeApp ? (
-              <div className="panel px-5 py-8 text-center text-sm text-ink-soft">
-                No Self Assessment people yet.{" "}
-                <Link
-                  href="/clients/new?desk=sa"
-                  className="font-semibold text-sea hover:underline"
-                >
-                  Add a person
-                </Link>
-                .
-              </div>
-            ) : null}
-          </section>
-
-          <section className="space-y-3">
-            {!isNativeApp ? (
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h2 className="display text-2xl text-ink">Companies</h2>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    Limited companies — CT600, accounts and Companies House.
-                  </p>
-                </div>
-                <Link
-                  href="/clients?desk=ct600"
-                  className="text-sm font-semibold text-sea hover:underline"
-                >
-                  Open CT600 desk →
-                </Link>
-              </div>
-            ) : null}
-            {items.length === 0 ? (
-              <div className="panel px-5 py-8 text-center text-sm text-ink-soft">
-                No limited company clients yet.{" "}
-                <Link
-                  href="/clients/new"
-                  className="font-semibold text-sea hover:underline"
-                >
-                  Add a company
-                </Link>
-                .
-              </div>
-            ) : (
-              <ClientsList clients={items} openPath="/corporation-tax" />
-            )}
-          </section>
+            <AllClientsSearch
+              directors={saDesk?.directors ?? []}
+              soleTraders={saDesk?.soleTraders ?? []}
+              companies={items.filter((c) => c.type === "limited_company")}
+              companyOpenPath="/corporation-tax"
+            />
           </div>
         </>
       ) : desk === "payroll" ? (

@@ -21,13 +21,19 @@ import { ActionToast } from "@/components/ui/action-toast";
 /** One rule for every access picker: "Full access" is exclusive; other modules combine. */
 function nextAccesses(current: ModuleAccess[], toggled: ModuleAccess): ModuleAccess[] {
   let next: ModuleAccess[];
+  const logs = current.includes("logs") && toggled !== "logs";
   if (toggled === "full") {
     next = current.includes("full") ? [] : ["full"];
+  } else if (toggled === "logs") {
+    next = current.includes("logs")
+      ? current.filter((v) => v !== "logs")
+      : [...current, "logs"];
   } else if (current.includes(toggled)) {
     next = current.filter((v) => v !== toggled);
   } else {
     next = [...current.filter((v) => v !== "full"), toggled];
   }
+  if (logs && !next.includes("logs")) next = [...next, "logs"];
   const order = MODULE_ACCESS_OPTIONS.map((o) => o.value);
   return order.filter((v) => next.includes(v));
 }

@@ -164,7 +164,13 @@ export const RETENTION_POLICY: RetentionCategory[] = [
     label: "Orders, subscription and invoice records",
     role: "controller",
     dataSubjects: "Account holders / purchasers",
-    dataTypes: ["billing email", "plan", "amounts", "Stripe customer / subscription IDs"],
+    dataTypes: [
+      "billing email",
+      "plan",
+      "amounts",
+      "Stripe customer / subscription IDs",
+      "App Store transaction IDs",
+    ],
     purpose: "Take payment, issue invoices and keep our own accounts and VAT records.",
     lawfulBasis: ["contract", "legal_obligation"],
     retention: {
@@ -176,7 +182,12 @@ export const RETENTION_POLICY: RetentionCategory[] = [
     erasure: "retain_then_delete",
     erasureNotes:
       "Erasure does not remove statutory financial records (UK GDPR Art 17(3)(b)); they are restricted to accounting use and the link to the deleted practice is removed.",
-    stores: ["checkout_orders", "practice_subscriptions", "Stripe (external)"],
+    stores: [
+      "checkout_orders",
+      "practice_subscriptions",
+      "Stripe (external)",
+      "Apple App Store (external)",
+    ],
     sourceUrls: [
       "https://www.gov.uk/running-a-limited-company/company-and-accounting-records",
       "https://www.gov.uk/government/publications/vat-notice-70021-keeping-vat-records",

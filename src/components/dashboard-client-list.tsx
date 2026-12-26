@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { PendingLink } from "@/components/pending-link";
+import {
+  CLIENT_SEARCH_PLACEHOLDER,
+  matchesClientSearch,
+} from "@/lib/client-search";
 
 type ClientRow = {
   id: string;
@@ -17,6 +21,7 @@ type ClientRow = {
   nino?: string | null;
   contactPhone?: string | null;
   address?: string | null;
+  dateOfBirth?: string | null;
 };
 
 const MODULES = [
@@ -61,30 +66,22 @@ export function DashboardClientList({ clients }: { clients: ClientRow[] }) {
   }
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return clients;
-    const qCompact = q.replace(/[\s-]+/g, "");
-    return clients.filter((c) => {
-      const haystack = [
-        c.name,
-        c.type.replace("_", " "),
-        c.vrn,
-        c.companyNumber,
-        c.utr,
-        c.nino,
-        c.contactPhone,
-        c.address,
-        c.slug,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return (
-        haystack.includes(q) ||
-        (qCompact.length > 0 &&
-          haystack.replace(/[\s-]+/g, "").includes(qCompact))
-      );
-    });
+    return clients.filter((c) =>
+      matchesClientSearch(query, {
+        name: c.name,
+        dateOfBirth: c.dateOfBirth,
+        utr: c.utr,
+        nino: c.nino,
+        phone: c.contactPhone,
+        extra: [
+          c.type.replace("_", " "),
+          c.vrn,
+          c.companyNumber,
+          c.address,
+          c.slug,
+        ],
+      }),
+    );
   }, [clients, query]);
 
   return (
@@ -133,7 +130,7 @@ export function DashboardClientList({ clients }: { clients: ClientRow[] }) {
       <input
         id="client-search"
         className="input max-w-md"
-        placeholder="Search name, NI, UTR, postcode, phone, VRN…"
+        placeholder={CLIENT_SEARCH_PLACEHOLDER}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
