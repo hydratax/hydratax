@@ -403,10 +403,10 @@ export function TeamChatBubble({
             const dropped = e.dataTransfer.files?.[0];
             if (dropped) setFile(dropped);
           }}
-          className={`pointer-events-auto relative flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl transition-all ${
+          className={`pointer-events-auto flex flex-col overflow-hidden bg-white shadow-2xl transition-all fixed inset-0 z-[80] h-[100dvh] w-screen rounded-none border-0 sm:relative sm:inset-auto sm:z-auto sm:rounded-2xl sm:border sm:border-line ${
             expanded
-              ? "h-[40rem] max-h-[calc(100vh-8rem)] w-[46rem] max-w-[calc(100vw-2rem)]"
-              : "h-[33rem] max-h-[calc(100vh-8rem)] w-[35rem] max-w-[calc(100vw-2rem)]"
+              ? "sm:h-[40rem] sm:max-h-[calc(100vh-8rem)] sm:w-[46rem] sm:max-w-[calc(100vw-2rem)]"
+              : "sm:h-[33rem] sm:max-h-[calc(100vh-8rem)] sm:w-[35rem] sm:max-w-[calc(100vw-2rem)]"
           }`}
         >
           {dragOver ? (

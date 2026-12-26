@@ -407,6 +407,15 @@ const createTeamTaskSchema = z.object({
   assigneeUserIds: z.array(z.string().min(1)).default([]),
   urgency: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
   dueDate: z.string().max(20).optional(),
+  clientId: z.string().max(100).optional(),
+  attachment: z
+    .object({
+      filename: z.string().min(1).max(240),
+      contentType: z.string().max(120).optional(),
+      base64: z.string().min(1),
+      byteSize: z.number().int().min(1).max(10 * 1024 * 1024),
+    })
+    .optional(),
 });
 
 export async function createTeamTask(
@@ -425,8 +434,40 @@ export async function createTeamTask(
   );
   const body = encodedBody;
   const assigneeUserIds = [...new Set(data.assigneeUserIds)];
+  const clientId = data.clientId?.trim() || null;
   const now = new Date().toISOString();
   const status = assigneeUserIds.length > 0 ? "allocated" : "unallocated";
+
+  // Prepare optional file attachment
+  let filename: string | null = null;
+  let contentType: string | null = null;
+  let storageKey: string | null = null;
+  let byteSize: number | null = null;
+
+  if (data.attachment) {
+    const safeName = data.attachment.filename
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .slice(0, 180);
+    const bytes = Buffer.from(data.attachment.base64, "base64");
+    if (bytes.length > 10 * 1024 * 1024) {
+      throw new Error("Attachment must be 10 MB or smaller.");
+    }
+    filename = data.attachment.filename.slice(0, 240);
+    contentType = data.attachment.contentType || "application/octet-stream";
+    byteSize = bytes.length;
+    const { isR2Configured, uploadToR2 } = await import("@/server/storage/r2");
+    if (isR2Configured()) {
+      const objectKey = `practices/${session.practiceId}/tasks/${crypto.randomUUID()}/${safeName}`;
+      await uploadToR2({
+        key: objectKey,
+        body: bytes,
+        contentType,
+      });
+      storageKey = `r2://${objectKey}`;
+    } else {
+      storageKey = `data:${contentType};base64,${bytes.toString("base64")}`;
+    }
+  }
 
   if (isMemoryStore()) {
     const { memoryStore } = await import("@/server/demo/store");
@@ -440,15 +481,15 @@ export async function createTeamTask(
       fromAddress: session.email ?? "Team",
       source: "manual",
       sourceEmailId: null,
-      clientId: null,
+      clientId,
       assigneeUserId: assigneeUserIds[0] ?? null,
       assigneeUserIds,
       allocatedBy: assigneeUserIds.length ? session.userId : null,
       allocatedAt: assigneeUserIds.length ? now : null,
-      filename: null,
-      contentType: null,
-      storageKey: null,
-      byteSize: null,
+      filename,
+      contentType,
+      storageKey,
+      byteSize,
       createdBy: session.userId,
       createdAt: now,
       updatedAt: now,
@@ -462,6 +503,17 @@ export async function createTeamTask(
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
 
+  let verifiedClientId: string | null = null;
+  if (clientId) {
+    const { data: clientRow } = await supabase
+      .from("clients")
+      .select("id")
+      .eq("id", clientId)
+      .eq("practice_id", session.practiceId)
+      .maybeSingle();
+    if (clientRow?.id) verifiedClientId = String(clientRow.id);
+  }
+
   const { data: inserted, error } = await supabase
     .from("practice_tasks")
     .insert({
@@ -472,6 +524,11 @@ export async function createTeamTask(
       body,
       from_address: session.email ?? null,
       source: "manual",
+      client_id: verifiedClientId,
+      filename,
+      content_type: contentType,
+      storage_key: storageKey,
+      byte_size: byteSize,
       assignee_user_id: assigneeUserIds[0] ?? null,
       assignee_user_ids: assigneeUserIds,
       allocated_by: assigneeUserIds.length ? session.userId : null,

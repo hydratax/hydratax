@@ -324,7 +324,8 @@ export async function signUpWithSupabase(
           signup_next: continueTo,
           hydra_signup_module:
             continueTo.includes("self-assessment") ||
-            continueTo.includes("desk=sa")
+            continueTo.includes("desk=sa") ||
+            (data.cta ?? "").toLowerCase().includes("sa")
               ? "self-assessment"
               : continueTo.includes("vat")
                 ? "vat"
@@ -336,7 +337,7 @@ export async function signUpWithSupabase(
                       ? "company-secretarial"
                       : data.orgType === "practice"
                         ? "practice"
-                        : "self-assessment",
+                        : "",
         },
         emailRedirectTo: `${appUrl}/auth/callback?next=${encodeURIComponent(continueTo)}`,
       },

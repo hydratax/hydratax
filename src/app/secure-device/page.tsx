@@ -7,7 +7,6 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
-import { applyDeviceTrustPolicy } from "@/server/auth/session-policy";
 
 export const metadata = { title: "Trust this device — HydraTax" };
 
@@ -42,7 +41,6 @@ async function SecureDeviceInner({
       skipTrust = false;
     }
     if (skipTrust) {
-      await applyDeviceTrustPolicy(false);
       redirect(nextPath);
     }
   }

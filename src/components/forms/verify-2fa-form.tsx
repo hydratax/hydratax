@@ -4,16 +4,14 @@ import { useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  markMfaVerified,
   resendMfaChallenge,
   verifyMfaCode,
+  verifyTotpSignIn,
 } from "@/server/actions/mfa";
 import { safeReturnPath } from "@/lib/auth-return";
 import { FormErrorBanner } from "@/components/forms/form-error-banner";
 import { clearNavPending, markNavPending } from "@/components/pending-link";
 import { signOutSupabase } from "@/server/actions/auth";
-import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/env";
 
 export function Verify2faForm({
   maskedTo,
@@ -51,36 +49,10 @@ export function Verify2faForm({
         start(async () => {
           try {
             if (channel === "totp") {
-              if (!isSupabaseConfigured()) {
+              const res = await verifyTotpSignIn({ code });
+              if (!res.ok) {
                 clearNavPending();
-                setError("Authenticator 2FA needs Supabase Auth.");
-                return;
-              }
-              const supabase = createClient();
-              const factors = await supabase.auth.mfa.listFactors();
-              if (factors.error) throw factors.error;
-              const totpFactor = factors.data.totp.find(
-                (f) => f.status === "verified",
-              );
-              if (!totpFactor) {
-                clearNavPending();
-                setError("No authenticator app is linked to this account.");
-                return;
-              }
-              const challenge = await supabase.auth.mfa.challenge({
-                factorId: totpFactor.id,
-              });
-              if (challenge.error) throw challenge.error;
-              const verify = await supabase.auth.mfa.verify({
-                factorId: totpFactor.id,
-                challengeId: challenge.data.id,
-                code: code.replace(/\s+/g, ""),
-              });
-              if (verify.error) throw verify.error;
-              const marked = await markMfaVerified();
-              if (!marked.ok) {
-                clearNavPending();
-                setError(marked.error ?? "Could not finish verification");
+                setError(res.error ?? "Incorrect code");
                 return;
               }
             } else {

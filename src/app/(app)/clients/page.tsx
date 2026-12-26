@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { cookies, headers } from "next/headers";
+import { isNativeAppUserAgent } from "@/lib/native-app";
+import { NativeClientsCardsView } from "@/components/mobile/native-clients-list";
 import { listClients } from "@/server/actions/clients";
 import { getPracticeEntitlements } from "@/server/actions/account";
 import { ClientsList, type ClientListItem } from "@/components/clients-list";
@@ -117,7 +120,14 @@ type Props = {
 };
 
 export default async function ClientsPage({ searchParams }: Props) {
-  const session = await requireSession();
+  const [session, hdrs, cookieStore] = await Promise.all([
+    requireSession(),
+    headers(),
+    cookies(),
+  ]);
+  const isNativeApp =
+    isNativeAppUserAgent(hdrs.get("user-agent")) ||
+    cookieStore.get("hydra_native_preview")?.value === "1";
   const params = await searchParams;
   const imported = params.imported ? Number(params.imported) : 0;
   const skipped = params.skipped ? Number(params.skipped) : 0;
@@ -416,28 +426,38 @@ export default async function ClientsPage({ searchParams }: Props) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          {!isSingleUser ? (
+          {!isSingleUser && !isNativeApp ? (
             <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
               Practice
             </p>
           ) : null}
-          <h1 className="display mt-1 text-4xl text-ink md:text-5xl">
-            {meta.title}
+          <h1 className="display mt-1 text-3xl text-ink sm:text-4xl md:text-5xl">
+            {desk === "all" && isSingleUser ? "Filer" : meta.title}
           </h1>
-          <p className="mt-1 text-ink-soft">
-            {isSingleUser ? singleUserSubtitle : meta.subtitle}
-          </p>
+          {!isNativeApp ? (
+            <p className="mt-1 hidden text-ink-soft md:block">
+              {isSingleUser ? singleUserSubtitle : meta.subtitle}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          {showCompaniesHouseRefresh && !isSingleUser ? (
-            <RefreshCompaniesHouseButton />
+          {showCompaniesHouseRefresh && !isSingleUser && !isNativeApp ? (
+            <span className="hidden md:inline-flex">
+              <RefreshCompaniesHouseButton />
+            </span>
           ) : null}
-          {!isSingleUser ? (
+          {!isSingleUser && !isNativeApp ? (
             <>
-              <Link href={bulkEmailHref} className="btn btn-secondary">
+              <Link
+                href={bulkEmailHref}
+                className="btn btn-secondary hidden md:inline-flex"
+              >
                 Bulk email
               </Link>
-              <Link href="/clients/import" className="btn btn-secondary">
+              <Link
+                href="/clients/import"
+                className="btn btn-secondary hidden md:inline-flex"
+              >
                 Import Excel
               </Link>
             </>
@@ -468,29 +488,45 @@ export default async function ClientsPage({ searchParams }: Props) {
         </div>
       )}
 
-      {desk === "all" ? (
-        <div className="space-y-10">
+      {desk === "all" && isNativeApp ? (
+        <NativeClientsCardsView
+          directors={saDesk?.directors ?? []}
+          soleTraders={saDesk?.soleTraders ?? []}
+          companies={items}
+        />
+      ) : desk === "all" ? (
+        <>
+          <div className="md:hidden">
+            <NativeClientsCardsView
+              directors={saDesk?.directors ?? []}
+              soleTraders={saDesk?.soleTraders ?? []}
+              companies={items}
+            />
+          </div>
+          <div className="hidden space-y-8 md:block">
           <section className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2 className="display text-2xl text-ink">Self Assessment</h2>
-                <p className="mt-1 text-sm text-ink-soft">
-                  People — directors, shareholders and sole traders.
-                </p>
+            {!isNativeApp ? (
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="display text-2xl text-ink">Self Assessment</h2>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    People — directors, shareholders and sole traders.
+                  </p>
+                </div>
+                <Link
+                  href="/clients?desk=sa"
+                  className="text-sm font-semibold text-sea hover:underline"
+                >
+                  Open SA desk →
+                </Link>
               </div>
-              <Link
-                href="/clients?desk=sa"
-                className="text-sm font-semibold text-sea hover:underline"
-              >
-                Open SA desk →
-              </Link>
-            </div>
+            ) : null}
             {hasSaPeople && saDesk ? (
               <SaDirectorsList
                 directors={saDesk.directors}
                 soleTraders={saDesk.soleTraders}
               />
-            ) : (
+            ) : !isNativeApp ? (
               <div className="panel px-5 py-8 text-center text-sm text-ink-soft">
                 No Self Assessment people yet.{" "}
                 <Link
@@ -501,24 +537,26 @@ export default async function ClientsPage({ searchParams }: Props) {
                 </Link>
                 .
               </div>
-            )}
+            ) : null}
           </section>
 
           <section className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2 className="display text-2xl text-ink">Companies</h2>
-                <p className="mt-1 text-sm text-ink-soft">
-                  Limited companies — CT600, accounts and Companies House.
-                </p>
+            {!isNativeApp ? (
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="display text-2xl text-ink">Companies</h2>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    Limited companies — CT600, accounts and Companies House.
+                  </p>
+                </div>
+                <Link
+                  href="/clients?desk=ct600"
+                  className="text-sm font-semibold text-sea hover:underline"
+                >
+                  Open CT600 desk →
+                </Link>
               </div>
-              <Link
-                href="/clients?desk=ct600"
-                className="text-sm font-semibold text-sea hover:underline"
-              >
-                Open CT600 desk →
-              </Link>
-            </div>
+            ) : null}
             {items.length === 0 ? (
               <div className="panel px-5 py-8 text-center text-sm text-ink-soft">
                 No limited company clients yet.{" "}
@@ -534,7 +572,8 @@ export default async function ClientsPage({ searchParams }: Props) {
               <ClientsList clients={items} openPath="/corporation-tax" />
             )}
           </section>
-        </div>
+          </div>
+        </>
       ) : desk === "payroll" ? (
         !payrollItems || payrollItems.length === 0 ? (
           <div className="panel px-5 py-10 text-center text-sm text-ink-soft">

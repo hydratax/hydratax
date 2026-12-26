@@ -8,6 +8,7 @@ import { NavPendingReset } from "@/components/nav-pending-reset";
 import { BookDemoFab } from "@/components/demo/book-demo-fab";
 import { GoogleTags } from "@/components/analytics/google-tags";
 import { RouteLoaderOverlay } from "@/components/ui/route-loader-overlay";
+import { NativeAppBootstrap } from "@/components/mobile/native-app-bootstrap";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -73,12 +74,15 @@ export default function RootLayout({
         suppressHydrationWarning
       >
         <GoogleTags />
+        <NativeAppBootstrap />
         <NavPendingReset />
         <Suspense fallback={null}>
           <RouteLoaderOverlay />
         </Suspense>
         {children}
-        <BookDemoFab />
+        <div className="hydra-web-only-fab">
+          <BookDemoFab />
+        </div>
       </body>
     </html>
   );

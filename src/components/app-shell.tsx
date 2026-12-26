@@ -1,4 +1,6 @@
+import { cookies, headers } from "next/headers";
 import { canAccessModule, moduleAccessLabel } from "@/lib/access";
+import { isNativeAppUserAgent } from "@/lib/native-app";
 import { requireSession } from "@/server/auth/session";
 import { isPlatformAdmin } from "@/server/auth/admin";
 import { isPresentationDemoMode } from "@/server/demo/presentation-mode";
@@ -8,9 +10,17 @@ import { AppShellHeader } from "@/components/app-shell-header";
 import { DeskBackButton } from "@/components/desk-back-button";
 import { LearnerbeeCoachBubble } from "@/components/learnerbee/coach-bubble";
 import { TeamChatBubble } from "@/components/tasks/team-chat-bubble";
+import { NativeAppChrome } from "@/components/mobile/native-app-chrome";
 
 export async function AppShell({ children }: { children: React.ReactNode }) {
-  const session = await requireSession();
+  const [session, hdrs, cookieStore] = await Promise.all([
+    requireSession(),
+    headers(),
+    cookies(),
+  ]);
+  const isNativeApp =
+    isNativeAppUserAgent(hdrs.get("user-agent")) ||
+    cookieStore.get("hydra_native_preview")?.value === "1";
   const full = session.moduleAccesses.includes("full");
   const isAdminTasksOnly =
     !full &&
@@ -25,6 +35,22 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   const isSingleUser =
     !presentationDemo &&
     !(entitlements?.modules.includes("practice_desk") ?? false);
+
+  // Native iOS / Android app shell: clean translucent top bar + 5-tab bottom bar,
+  // zero marketing navbar or overlapping floating web bubbles.
+  if (isNativeApp) {
+    return (
+      <NativeAppChrome
+        unreadTasksCount={unread.tasks}
+        unreadChatCount={unread.chat}
+        userEmail={session.email}
+        isSingleUser={isSingleUser}
+        isAdminTasksOnly={isAdminTasksOnly}
+      >
+        {children}
+      </NativeAppChrome>
+    );
+  }
 
   /** Filing rails — filtered to the modules this user has access to. */
   const serviceItems = isAdminTasksOnly || isSingleUser
@@ -92,7 +118,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         platformAdmin={admin}
         presentationDemo={presentationDemo}
       />
-      <main className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
+      <main className="mx-auto max-w-6xl px-4 pb-8 pt-20 md:px-6 md:py-10">
         <DeskBackButton />
         {children}
       </main>

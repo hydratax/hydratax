@@ -12,12 +12,21 @@ export function GoogleTags() {
   const rawGtm = process.env.NEXT_PUBLIC_GTM_ID?.trim() ?? "";
   const rawGa = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() ?? "";
   const adsId = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID?.trim() ?? "";
+  const clarityId =
+    process.env.NEXT_PUBLIC_CLARITY_ID?.trim() || "zym2pjus5n";
 
   // Accept a GTM-... value placed in the GA variable too.
   const gtmId = rawGtm || (rawGa.toUpperCase().startsWith("GTM-") ? rawGa : "");
   const gaId = rawGa.toUpperCase().startsWith("GTM-") ? "" : rawGa;
 
-  if (!gtmId && !gaId && !adsId) return null;
+  if (!gtmId && !gaId && !adsId && !clarityId) return null;
 
-  return <ConsentManager gtmId={gtmId} gaId={gaId} adsId={adsId} />;
+  return (
+    <ConsentManager
+      gtmId={gtmId}
+      gaId={gaId}
+      adsId={adsId}
+      clarityId={clarityId}
+    />
+  );
 }

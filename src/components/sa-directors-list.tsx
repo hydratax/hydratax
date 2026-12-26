@@ -71,13 +71,18 @@ export function SaDirectorsList({
   soleTraders,
   singleUser = false,
   saUnlocked = true,
+  externalQuery,
+  hideControls = false,
 }: {
   directors: DirectorRow[];
   soleTraders: SoleTrader[];
   singleUser?: boolean;
   saUnlocked?: boolean;
+  externalQuery?: string;
+  hideControls?: boolean;
 }) {
-  const [query, setQuery] = useState("");
+  const [internalQuery, setQuery] = useState("");
+  const query = externalQuery !== undefined ? externalQuery : internalQuery;
   const [filterId, setFilterId] = useState("all");
   const filterPrefs = useDeskFilterPrefs("sa", [...SA_DESK_FILTERS]);
 
@@ -208,7 +213,7 @@ export function SaDirectorsList({
 
   return (
     <div className="space-y-4">
-      {!singleUser ? (
+      {!singleUser && !hideControls ? (
         <>
           <div className="flex flex-wrap items-center gap-3">
             <input

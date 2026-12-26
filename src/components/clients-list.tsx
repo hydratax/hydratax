@@ -158,13 +158,19 @@ export type ClientOpenPath =
 export function ClientsList({
   clients,
   openPath = "",
+  externalQuery,
+  hideControls = false,
 }: {
   clients: ClientListItem[];
   /** When opening from a domain desk, land on that tab. */
   openPath?: ClientOpenPath;
+  externalQuery?: string;
+  hideControls?: boolean;
 }) {
   const [filterId, setFilterId] = useState("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [internalSearchQuery, setSearchQuery] = useState("");
+  const searchQuery =
+    externalQuery !== undefined ? externalQuery : internalSearchQuery;
   const filterPrefs = useDeskFilterPrefs("clients", [...FILTER_DEFAULTS]);
 
   const enriched = useMemo(
@@ -218,32 +224,36 @@ export function ClientsList({
 
   return (
     <div className="space-y-4">
-      <label className="sr-only" htmlFor="clients-search">
-        Search clients
-      </label>
-      <input
-        id="clients-search"
-        type="search"
-        className="input max-w-md"
-        placeholder="Search name, company number, UTR, VRN…"
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-      />
+      {!hideControls ? (
+        <>
+          <label className="sr-only" htmlFor="clients-search">
+            Search clients
+          </label>
+          <input
+            id="clients-search"
+            type="search"
+            className="input max-w-md"
+            placeholder="Search name, company number, UTR, VRN…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
 
-      <DeskFilterBar
-        label="Filing filters"
-        prefs={filterPrefs.prefs}
-        selectedId={filterId}
-        counts={counts}
-        allowCustom={false}
-        onSelect={setFilterId}
-        onSetColor={filterPrefs.setColor}
-        onSetLabel={filterPrefs.setLabel}
-        onHide={filterPrefs.hideFilter}
-        onShow={filterPrefs.showFilter}
-        onDelete={filterPrefs.deleteFilter}
-        onAdd={filterPrefs.addFilter}
-      />
+          <DeskFilterBar
+            label="Filing filters"
+            prefs={filterPrefs.prefs}
+            selectedId={filterId}
+            counts={counts}
+            allowCustom={false}
+            onSelect={setFilterId}
+            onSetColor={filterPrefs.setColor}
+            onSetLabel={filterPrefs.setLabel}
+            onHide={filterPrefs.hideFilter}
+            onShow={filterPrefs.showFilter}
+            onDelete={filterPrefs.deleteFilter}
+            onAdd={filterPrefs.addFilter}
+          />
+        </>
+      ) : null}
 
       <div className="grid gap-3 md:grid-cols-2">
         {visible.length === 0 && (

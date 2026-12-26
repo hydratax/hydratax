@@ -45,7 +45,7 @@ export default async function TasksPage({
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="hydra-native-hide-intro">
         <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
           Practice desk
         </p>

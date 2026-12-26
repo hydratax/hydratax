@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   addTaskComment,
@@ -46,11 +47,13 @@ function isOverdue(iso: string | null | undefined, status: string): boolean {
 
 export function QueriesPanel({
   tasks,
+  clients = [],
   assignees,
   commentsByTask,
   canManageTasks = false,
 }: {
   tasks: PracticeTask[];
+  clients?: Array<{ id: string; name: string }>;
   assignees: Assignee[];
   commentsByTask: Record<string, PracticeTaskComment[]>;
   canManageTasks?: boolean;
@@ -65,6 +68,14 @@ export function QueriesPanel({
   const [newBody, setNewBody] = useState("");
   const [newUrgency, setNewUrgency] = useState<TaskUrgency>("normal");
   const [newDueDate, setNewDueDate] = useState("");
+  const [newClientId, setNewClientId] = useState("");
+  const [newAttachment, setNewAttachment] = useState<{
+    filename: string;
+    contentType: string;
+    base64: string;
+    byteSize: number;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [newAssignees, setNewAssignees] = useState<string[]>([]);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [metaEdits, setMetaEdits] = useState<
@@ -103,6 +114,31 @@ export function QueriesPanel({
     }
   }
 
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setNewAttachment(null);
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setToast("Attachment must be 10 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result ?? "");
+      const base64 = result.includes(",") ? result.split(",")[1] ?? "" : result;
+      setNewAttachment({
+        filename: file.name,
+        contentType: file.type || "application/octet-stream",
+        base64,
+        byteSize: file.size,
+      });
+    };
+    reader.readAsDataURL(file);
+  }
+
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim()) return;
@@ -114,11 +150,16 @@ export function QueriesPanel({
           assigneeUserIds: newAssignees,
           urgency: newUrgency,
           dueDate: newDueDate || undefined,
+          clientId: newClientId || undefined,
+          attachment: newAttachment ?? undefined,
         });
         setNewTitle("");
         setNewBody("");
         setNewUrgency("normal");
         setNewDueDate("");
+        setNewClientId("");
+        setNewAttachment(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
         setNewAssignees([]);
         setShowCreate(false);
         setToast(
@@ -169,7 +210,7 @@ export function QueriesPanel({
       <ActionToast message={toast} onClose={() => setToast(null)} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-soft">
+        <p className="hydra-native-hide-intro text-sm text-ink-soft">
           Create and allocate tasks to one or more team members. Everyone
           assigned gets notified and can post progress updates.
         </p>
@@ -269,6 +310,52 @@ export function QueriesPanel({
                   onChange={(e) => setNewDueDate(e.target.value)}
                 />
               </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm font-semibold text-ink">
+                Client profile (optional)
+                <select
+                  className="input mt-1.5 font-normal"
+                  value={newClientId}
+                  onChange={(e) => setNewClientId(e.target.value)}
+                >
+                  <option value="">No client linked</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="block text-sm font-semibold text-ink">
+                <span>Attach file (optional, max 10 MB)</span>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    onChange={handleFileChange}
+                    className="block w-full text-xs font-normal text-ink-soft file:mr-2.5 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:border-sea"
+                  />
+                  {newAttachment ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewAttachment(null);
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                      className="shrink-0 rounded-lg border border-line px-2 py-1 text-xs font-semibold text-ink-soft hover:text-ink"
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+                {newAttachment ? (
+                  <p className="mt-1 truncate text-xs font-normal text-sea">
+                    Attached: {newAttachment.filename} (
+                    {Math.max(1, Math.round(newAttachment.byteSize / 1024))} KB)
+                  </p>
+                ) : null}
+              </div>
             </div>
             <fieldset>
               <legend className="text-sm font-semibold text-ink">
@@ -388,6 +475,36 @@ export function QueriesPanel({
                       <p className="mt-1 line-clamp-2 text-sm text-ink-soft">
                         {task.body}
                       </p>
+                    ) : null}
+                    {task.clientId || (task.filename && task.storageKey) ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {task.clientId ? (
+                          <Link
+                            href={`/clients/${task.clientId}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 rounded-full border border-sea/25 bg-sea/5 px-2.5 py-0.5 text-[11px] font-semibold text-sea hover:bg-sea/10"
+                          >
+                            <span>Client:</span>
+                            <span>
+                              {task.clientName ||
+                                clients.find((c) => c.id === task.clientId)?.name ||
+                                "View profile"}
+                            </span>
+                          </Link>
+                        ) : null}
+                        {task.filename && task.storageKey ? (
+                          <a
+                            href={`/api/tasks/file/${task.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-0.5 text-[11px] font-semibold text-ink hover:border-sea hover:text-sea"
+                          >
+                            <span>📎</span>
+                            <span className="max-w-[200px] truncate">
+                              {task.filename}
+                            </span>
+                          </a>
+                        ) : null}
+                      </div>
                     ) : null}
                     {names.length > 0 ? (
                       <div className="mt-2 flex flex-wrap gap-1.5">

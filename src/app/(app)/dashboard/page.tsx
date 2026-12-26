@@ -136,13 +136,23 @@ export default async function DashboardPage() {
     if (activePrimaryModules.length === 1) {
       redirect(SINGLE_MODULE_ROUTES[activePrimaryModules[0]]);
     }
-    // Individual / sole trader without a Practice desk plan or multi-module pack:
-    // never confuse them with the 6-card Practice overview — take them straight to Self Assessment.
+    // Only redirect straight to Self Assessment if the user specifically
+    // signed up via a Self Assessment promo/ad link (hydra_signup_module === "self-assessment").
+    // General signups land on /dashboard so they can choose which module to use first.
     if (
       activePrimaryModules.length === 0 &&
-      entitlements.orgType !== "practice"
+      entitlements.orgType !== "practice" &&
+      !session.local
     ) {
-      redirect("/clients?desk=sa");
+      const { createClient } = await import("@/lib/supabase/server");
+      const sb = await createClient();
+      const { data: userData } = await sb.auth.getUser();
+      const signupModule = String(
+        userData?.user?.user_metadata?.hydra_signup_module ?? "",
+      );
+      if (signupModule === "self-assessment") {
+        redirect("/clients?desk=sa");
+      }
     }
   }
 
@@ -418,19 +428,19 @@ export default async function DashboardPage() {
     : [];
 
   return (
-    <div className="space-y-9">
+    <div className="space-y-6 md:space-y-9">
       <div
         data-tour="dashboard-hero"
-        className="dashboard-hero flex flex-wrap items-end justify-between gap-4"
+        className="dashboard-hero flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between"
       >
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sea">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sea sm:text-sm">
             {presentationDemo ? "Sales demo" : "Practice overview"}
           </p>
-          <h1 className="display mt-2 text-4xl text-ink md:text-5xl">
+          <h1 className="display mt-1.5 text-2xl text-ink sm:mt-2 sm:text-4xl md:text-5xl">
             {displayPracticeName(session.practiceName)}
           </h1>
-          <p className="mt-2 max-w-2xl text-ink-soft">
+          <p className="mt-1.5 max-w-2xl text-sm text-ink-soft sm:mt-2 sm:text-base">
             {presentationDemo
               ? `${clients.length} presentation clients · real practice hidden`
               : `${clients.length} clients · HMRC ${

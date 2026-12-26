@@ -131,7 +131,7 @@ export function DynamicHero() {
             role="button"
             tabIndex={0}
             data-tour="hero-cta"
-            aria-label="Slide or click to start filing free"
+            aria-label="Slide or click to start for free"
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
@@ -173,6 +173,25 @@ export function DynamicHero() {
                 pointerEvents: "none",
               }}
             />
+
+            {/* Glossy theme-colour wave sweeping left -> right to invite swiping */}
+            {!unlocked ? (
+              <div
+                aria-hidden="true"
+                className="hydra-swipe-wave-bar"
+                style={{
+                  position: "absolute",
+                  top: "-20%",
+                  bottom: "-20%",
+                  left: 0,
+                  width: "46%",
+                  background:
+                    "linear-gradient(90deg, rgba(15, 118, 110, 0) 0%, rgba(15, 118, 110, 0.22) 28%, rgba(20, 184, 166, 0.34) 50%, rgba(255, 255, 255, 0.65) 62%, rgba(15, 118, 110, 0.16) 78%, rgba(15, 118, 110, 0) 100%)",
+                  pointerEvents: "none",
+                  zIndex: 1,
+                }}
+              />
+            ) : null}
 
             {/* Soft emerald glass trail behind thumb */}
             <div
@@ -234,6 +253,7 @@ export function DynamicHero() {
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
+                  className="hydra-thumb-nudge-icon"
                 >
                   <line x1="5" y1="12" x2="19" y2="12" />
                   <polyline points="13 6 19 12 13 18" />
@@ -256,9 +276,10 @@ export function DynamicHero() {
                 fontWeight: 700,
                 letterSpacing: "0.01em",
                 pointerEvents: "none",
+                zIndex: 2,
               }}
             >
-              {unlocked ? "Opening workspace…" : "Slide to start filing free"}
+              {unlocked ? "Opening workspace…" : "Slide to start for free"}
             </span>
           </div>
         </div>

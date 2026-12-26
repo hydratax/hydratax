@@ -122,10 +122,214 @@ export async function saveMfaSettings(input: z.infer<typeof saveSchema>) {
   return { ok: true as const };
 }
 
+export async function beginTotpEnrollment(): Promise<
+  | {
+      ok: true;
+      ready: true;
+      factorId: string;
+    }
+  | {
+      ok: true;
+      ready: false;
+      factorId: string;
+      qrCode: string;
+      secret: string;
+    }
+  | { ok: false; error: string }
+> {
+  try {
+    await requireSession();
+    if (!isSupabaseConfigured()) {
+      return {
+        ok: false,
+        error: "Two-factor authentication needs Supabase Auth configured.",
+      };
+    }
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const { data: factors, error: listErr } =
+      await supabase.auth.mfa.listFactors();
+    if (listErr) {
+      return { ok: false, error: listErr.message };
+    }
+
+    const verified = factors?.totp?.find((f) => f.status === "verified");
+    if (verified) {
+      return { ok: true, ready: true, factorId: verified.id };
+    }
+
+    // Remove any abandoned unverified TOTP factors so re-enrolling never fails
+    // with "A factor with the friendly name 'HydraTax' already exists".
+    const stale = (factors?.all ?? []).filter(
+      (f) => f.factor_type === "totp" && f.status !== "verified",
+    );
+    for (const f of stale) {
+      await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => null);
+    }
+
+    const { data, error: enrollErr } = await supabase.auth.mfa.enroll({
+      factorType: "totp",
+      friendlyName: "HydraTax",
+    });
+    if (enrollErr || !data?.totp?.qr_code) {
+      return {
+        ok: false,
+        error: enrollErr?.message ?? "Could not start authenticator setup.",
+      };
+    }
+    return {
+      ok: true,
+      ready: false,
+      factorId: data.id,
+      qrCode: data.totp.qr_code,
+      secret: data.totp.secret,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not start authenticator setup.",
+    };
+  }
+}
+
+export async function confirmTotpEnrollment(input: {
+  factorId: string;
+  code: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const session = await requireSession();
+    if (!isSupabaseConfigured()) {
+      return {
+        ok: false,
+        error: "Two-factor authentication needs Supabase Auth configured.",
+      };
+    }
+    const cleanCode = String(input.code ?? "").replace(/\s+/g, "");
+    if (!input.factorId || !/^\d{6}$/.test(cleanCode)) {
+      return {
+        ok: false,
+        error: "Enter the 6-digit code from your authenticator app.",
+      };
+    }
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const challenge = await supabase.auth.mfa.challenge({
+      factorId: input.factorId,
+    });
+    if (challenge.error) {
+      return { ok: false, error: challenge.error.message };
+    }
+    const verify = await supabase.auth.mfa.verify({
+      factorId: input.factorId,
+      challengeId: challenge.data.id,
+      code: cleanCode,
+    });
+    if (verify.error) {
+      return { ok: false, error: verify.error.message };
+    }
+
+    const admin = await getMfaAdminClient();
+    const { error } = await admin.from("user_mfa_settings").upsert(
+      {
+        user_id: session.userId,
+        enabled: true,
+        channel: "totp",
+        alt_email: null,
+        phone_e164: null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+    if (error) return { ok: false, error: error.message };
+
+    await setMfaOkCookie(session.userId);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Could not verify code.",
+    };
+  }
+}
+
+export async function verifyTotpSignIn(input: {
+  code: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const session = await getOptionalSession();
+  if (!session) return { ok: false, error: "Sign in again." };
+
+  const cleanCode = String(input.code ?? "").replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return { ok: false, error: "Enter the 6-digit code." };
+  }
+
+  const limited = rateLimit({
+    key: `mfa-totp:${session.userId}`,
+    limit: 15,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!limited.ok) {
+    await logMfaEvent(session.userId, "auth.mfa_locked", "totp_rate_limited");
+    return { ok: false, error: "Too many attempts. Wait a few minutes." };
+  }
+
+  const status = await readMfaStatus(session.userId);
+  if (status.state !== "on" || status.channel !== "totp") {
+    return { ok: false, error: "Authenticator verification is not required." };
+  }
+
+  try {
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const { data: factors, error: listErr } =
+      await supabase.auth.mfa.listFactors();
+    if (listErr) return { ok: false, error: listErr.message };
+    const totpFactor = factors?.totp?.find((f) => f.status === "verified");
+    if (!totpFactor) {
+      return {
+        ok: false,
+        error: "No authenticator app is linked to this account.",
+      };
+    }
+    const challenge = await supabase.auth.mfa.challenge({
+      factorId: totpFactor.id,
+    });
+    if (challenge.error) return { ok: false, error: challenge.error.message };
+    const verify = await supabase.auth.mfa.verify({
+      factorId: totpFactor.id,
+      challengeId: challenge.data.id,
+      code: cleanCode,
+    });
+    if (verify.error) {
+      await logMfaEvent(session.userId, "auth.mfa_failed", "totp_wrong_code");
+      return { ok: false, error: "Incorrect code. Try again." };
+    }
+    await setMfaOkCookie(session.userId);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Could not verify code. Try again." };
+  }
+}
+
 export async function disableMfa() {
   // Step-up enforced by requireSession.
   const session = await requireSession();
   if (!isSupabaseConfigured()) return { ok: true as const };
+  try {
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const { data: factors } = await supabase.auth.mfa.listFactors();
+    for (const f of factors?.all ?? []) {
+      if (f.factor_type === "totp") {
+        await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => null);
+      }
+    }
+  } catch {
+    /* best effort */
+  }
   const admin = await getMfaAdminClient();
   const { error } = await admin.from("user_mfa_settings").upsert({
     user_id: session.userId,

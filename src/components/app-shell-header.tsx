@@ -133,11 +133,11 @@ export function AppShellHeader({
     <header
       className={
         mobileOpen
-          ? "sticky top-0 z-50 border-b border-line/80 bg-white shadow-md"
-          : "sticky top-0 z-30 border-b border-line/80 bg-white/90 backdrop-blur-md"
+          ? "fixed inset-x-0 top-0 z-50 border-b border-line/80 bg-white shadow-md md:sticky"
+          : "fixed inset-x-0 top-0 z-40 border-b border-line/80 bg-white/95 backdrop-blur-md md:sticky"
       }
     >
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:px-6">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:h-auto md:px-6 md:py-3">
         <Link
           href="/dashboard"
           className="inline-flex min-w-0 shrink-0 items-center gap-2.5"

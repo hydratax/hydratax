@@ -59,122 +59,114 @@ function CompaniesHouseIcon() {
   );
 }
 
+function BankImgBadge({
+  src,
+  alt,
+  bg = "#ffffff",
+  border = "#e2e8f0",
+  imgClassName = "h-6 w-6 object-contain",
+}: {
+  src: string;
+  alt: string;
+  bg?: string;
+  border?: string;
+  imgClassName?: string;
+}) {
+  return (
+    <LogoBadge bg={bg} border={border}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} className={imgClassName} loading="lazy" />
+    </LogoBadge>
+  );
+}
+
 function HsbcLogo() {
   return (
-    <LogoBadge bg="#ffffff">
-      <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
-        <polygon points="16,8 24,16 16,24 8,16" fill="#ffffff" stroke="#e2e8f0" strokeWidth="0.5" />
-        <polygon points="4,16 10,10 10,22" fill="#db0011" />
-        <polygon points="28,16 22,10 22,22" fill="#db0011" />
-        <polygon points="10,10 22,10 16,16" fill="#db0011" />
-        <polygon points="10,22 22,22 16,16" fill="#db0011" />
-      </svg>
-    </LogoBadge>
+    <BankImgBadge
+      src="/logos/hsbc.svg"
+      alt="HSBC"
+      imgClassName="h-5 w-7 object-contain"
+    />
   );
 }
 
 function BarclaysLogo() {
   return (
-    <LogoBadge bg="#f0faff" border="#bae6fd">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M12 4C9.5 6.8 6.2 8.2 3.5 8.5C5 11.4 7.3 13 9.5 13.6L8 19.5L12 16.8L16 19.5L14.5 13.6C16.7 13 19 11.4 20.5 8.5C17.8 8.2 14.5 6.8 12 4Z"
-          fill="#00aeef"
-        />
-      </svg>
-    </LogoBadge>
+    <BankImgBadge
+      src="/logos/barclays.svg"
+      alt="Barclays"
+      bg="#f8fdff"
+      border="#bae6fd"
+      imgClassName="h-6 w-6 object-contain"
+    />
   );
 }
 
 function NatwestLogo() {
   return (
-    <LogoBadge bg="#faf5ff" border="#e9d5ff">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-        <polygon points="12,3.5 16.5,11 7.5,11" fill="#5a287d" />
-        <polygon points="5,18.5 9.5,11 14,18.5" fill="#e11d48" />
-        <polygon points="19,18.5 14.5,11 10,18.5" fill="#42145f" opacity="0.9" />
-      </svg>
-    </LogoBadge>
+    <BankImgBadge
+      src="/logos/natwest.svg"
+      alt="NatWest"
+      bg="#ffffff"
+      border="#e9d5ff"
+      imgClassName="h-6 w-8 object-contain"
+    />
   );
 }
 
 function LloydsLogo() {
   return (
-    <LogoBadge bg="#ecfdf5" border="#a7f3d0">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M12 3.5L5 6.5V12C5 16.2 8 19.4 12 20.8C16 19.4 19 16.2 19 12V6.5L12 3.5Z"
-          fill="#006a4d"
-        />
-        <path
-          d="M9.5 12.2L11.2 14L15 10"
-          stroke="#ffffff"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </LogoBadge>
+    <BankImgBadge
+      src="/logos/lloyds.svg"
+      alt="Lloyds Bank"
+      bg="#ffffff"
+      border="#bbf7d0"
+      imgClassName="h-6 w-8 object-contain"
+    />
   );
 }
 
 function MonzoLogo() {
   return (
-    <LogoBadge bg="#ffffff">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-        <polygon points="3.5,8 7.5,4.5 12,11 12,19.5 3.5,14.5" fill="#14233c" />
-        <polygon points="20.5,8 16.5,4.5 12,11 12,19.5 20.5,14.5" fill="#e34a5f" />
-        <polygon points="7.5,4.5 12,11 9.5,14 3.5,8" fill="#118ab2" />
-        <polygon points="16.5,4.5 12,11 14.5,14 20.5,8" fill="#e9c46a" />
-      </svg>
-    </LogoBadge>
+    <BankImgBadge
+      src="/logos/monzo.svg"
+      alt="Monzo"
+      imgClassName="h-6 w-6 object-contain"
+    />
   );
 }
 
 function StarlingLogo() {
   return (
-    <LogoBadge bg="#6935d3" border="#5b21b6">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M8.5 7.5A5.5 5.5 0 0 1 16.5 12"
-          stroke="#ffffff"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M15.5 16.5A5.5 5.5 0 0 1 7.5 12"
-          stroke="#48d1cc"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-      </svg>
-    </LogoBadge>
+    <BankImgBadge
+      src="/logos/starling.svg"
+      alt="Starling Bank"
+      bg="#faf7ff"
+      border="#ddd6fe"
+      imgClassName="h-6 w-6 object-contain"
+    />
   );
 }
 
 function RevolutLogo() {
   return (
-    <LogoBadge bg="#0f172a" border="#0f172a">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M6.5 4.5H13.5C16.8 4.5 19 6.5 19 9.5C19 12.1 17.3 13.9 14.7 14.3L19.2 20H15L11 14.5H9.8V20H6.5V4.5ZM9.8 7.5V11.6H13.2C14.7 11.6 15.6 10.8 15.6 9.5C15.6 8.3 14.7 7.5 13.2 7.5H9.8Z"
-          fill="#ffffff"
-        />
-      </svg>
-    </LogoBadge>
+    <BankImgBadge
+      src="/logos/revolut.svg"
+      alt="Revolut"
+      imgClassName="h-5 w-5 object-contain"
+    />
   );
 }
 
 function SantanderLogo() {
   return (
-    <LogoBadge bg="#fef2f2" border="#fecaca">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M12.2 4.5C13.6 7 11.2 8.7 12.6 11.2C13.5 12.8 15.5 13.2 15.5 15.5C15.5 17.9 13.6 19.5 11.5 19.5C9.1 19.5 7.5 17.7 7.5 15.5C7.5 13.4 9.2 12.1 9.6 10.1C9.9 8.6 9.1 7.3 9.1 7.3C10.9 8.1 11.4 9.5 11.4 9.5C10.6 7.4 11.2 5.7 12.2 4.5Z"
-          fill="#ec0000"
-        />
-      </svg>
-    </LogoBadge>
+    <BankImgBadge
+      src="/logos/santander.svg"
+      alt="Santander"
+      bg="#ffffff"
+      border="#fecaca"
+      imgClassName="h-6 w-8 object-contain"
+    />
   );
 }
 

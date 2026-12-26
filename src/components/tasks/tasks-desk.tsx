@@ -83,6 +83,7 @@ export function TasksDesk({
       {tab === "tasks" || !showDocuments ? (
         <QueriesPanel
           tasks={queries}
+          clients={clients}
           assignees={assignees}
           commentsByTask={commentsByTask}
           canManageTasks={canManageTasks}

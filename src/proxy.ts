@@ -6,6 +6,7 @@ import { safeReturnPath } from "@/lib/auth-return";
 
 const PUBLIC_PREFIXES = [
   "/",
+  "/app",
   "/pricing",
   "/companies",
   "/company",

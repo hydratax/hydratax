@@ -18,6 +18,8 @@ const PRIVATE_ANALYTICS_PREFIXES = [
   "/corporation-tax",
   "/invoices",
   "/tasks",
+  "/chat",
+  "/app",
   "/settings",
   "/admin",
   "/company-secretarial",
@@ -58,16 +60,19 @@ type TagIds = {
   gtmId: string;
   gaId: string;
   adsId: string;
+  clarityId?: string;
 };
 
 declare global {
   interface Window {
     dataLayer: unknown[];
     gtag?: (...args: unknown[]) => void;
+    clarity?: ((...args: unknown[]) => void) & { q?: unknown[][] };
   }
 }
 
 let tagsLoaded = false;
+let clarityLoaded = false;
 
 function readStoredChoice(): ConsentChoice | null {
   try {
@@ -115,7 +120,19 @@ function appendScript(src: string) {
   document.head.appendChild(s);
 }
 
-function loadTags({ gtmId, gaId, adsId }: TagIds) {
+function loadClarity(clarityId?: string) {
+  if (!clarityId || clarityLoaded) return;
+  clarityLoaded = true;
+  window.clarity =
+    window.clarity ||
+    function clarity(...args: unknown[]) {
+      (window.clarity!.q = window.clarity!.q || []).push(args);
+    };
+  appendScript(`https://www.clarity.ms/tag/${encodeURIComponent(clarityId)}`);
+}
+
+function loadTags({ gtmId, gaId, adsId, clarityId }: TagIds) {
+  loadClarity(clarityId);
   if (tagsLoaded) return;
   ensureGtag();
   if (gtmId) {
@@ -152,7 +169,7 @@ export function CookieSettingsButton({ className }: { className?: string }) {
 }
 
 export function ConsentManager(props: TagIds) {
-  const { gtmId, gaId, adsId } = props;
+  const { gtmId, gaId, adsId, clarityId } = props;
   const pathname = usePathname();
   const isPrivateRoute = isPrivateAnalyticsRoute(pathname);
   const [ready, setReady] = useState(false);
@@ -185,14 +202,14 @@ export function ConsentManager(props: TagIds) {
     setReady(true);
     if (stored === "granted") {
       setConsent("granted");
-      loadTags({ gtmId, gaId, adsId });
+      loadTags({ gtmId, gaId, adsId, clarityId });
     }
 
     // 3. Footer link reopens the banner.
     const onOpen = () => setReopened(true);
     window.addEventListener(COOKIE_SETTINGS_EVENT, onOpen);
     return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, onOpen);
-  }, [gtmId, gaId, adsId, isPrivateRoute]);
+  }, [gtmId, gaId, adsId, clarityId, isPrivateRoute]);
 
   function decide(next: ConsentChoice) {
     storeChoice(next);
@@ -200,7 +217,7 @@ export function ConsentManager(props: TagIds) {
     setReopened(false);
     if (next === "granted" && !isPrivateRoute) {
       setConsent("granted");
-      loadTags({ gtmId, gaId, adsId });
+      loadTags({ gtmId, gaId, adsId, clarityId });
     } else {
       setConsent("denied");
     }

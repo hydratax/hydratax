@@ -83,8 +83,6 @@ export function ServiceCards() {
   }, []);
 
   useEffect(() => {
-    if (!isDesktop) return;
-
     function measure() {
       const track = trackRef.current;
       const vp = viewportRef.current;
@@ -122,7 +120,7 @@ export function ServiceCards() {
 
   function jumpToCard(idx: number) {
     const section = sectionRef.current;
-    if (!section || !isDesktop) return;
+    if (!section) return;
     const scrollable = section.offsetHeight - window.innerHeight;
     const targetTop =
       section.offsetTop + (idx / (SERVICES.length - 1)) * scrollable;
@@ -136,17 +134,16 @@ export function ServiceCards() {
       data-tour="services-section"
       style={{
         backgroundColor: "#ffffff",
-        ...(isDesktop ? { height: "215vh" } : {}),
+        height: isDesktop ? "215vh" : "210vh",
       }}
       className="relative"
     >
       <div
-        style={
-          isDesktop
-            ? { position: "sticky", top: "4.5rem" }
-            : undefined
-        }
-        className="mx-auto max-w-6xl px-4 py-14 md:px-6 lg:py-16"
+        style={{
+          position: "sticky",
+          top: isDesktop ? "4.5rem" : "3.75rem",
+        }}
+        className="mx-auto max-w-6xl px-4 py-8 md:px-6 lg:py-16"
       >
         {/* Sticky header row */}
         <div className="flex flex-wrap items-end justify-between gap-6">
@@ -184,44 +181,37 @@ export function ServiceCards() {
                 );
               })}
             </div>
-            {isDesktop ? (
+            <div
+              style={{ backgroundColor: "#dbe7e5", width: "220px" }}
+              className="h-1.5 overflow-hidden rounded-full"
+            >
               <div
-                style={{ backgroundColor: "#dbe7e5", width: "220px" }}
-                className="h-1.5 overflow-hidden rounded-full"
-              >
-                <div
-                  style={{
-                    width: `${Math.max(12, progress * 100)}%`,
-                    backgroundColor: "#0f766e",
-                  }}
-                  className="h-full rounded-full transition-[width] duration-75"
-                />
-              </div>
-            ) : null}
+                style={{
+                  width: `${Math.max(12, progress * 100)}%`,
+                  backgroundColor: "#0f766e",
+                }}
+                className="h-full rounded-full transition-[width] duration-75"
+              />
+            </div>
           </div>
         </div>
 
-        {/* Horizontal scroll-linked glossy track (no horizontal scrollbar) */}
+        {/* Horizontal scroll-linked glossy track (glides right -> left on both mobile & desktop) */}
         <div
           ref={viewportRef}
           style={{
-            overflowX: isDesktop ? "hidden" : "auto",
-            overflowY: "visible",
+            overflow: "hidden",
             scrollbarWidth: "none",
           }}
-          className="mt-9 pb-2"
+          className="mt-6 pb-2 lg:mt-9"
         >
           <div
             ref={trackRef}
-            style={
-              isDesktop
-                ? {
-                    transform: `translate3d(-${progress * maxShift}px, 0, 0)`,
-                    willChange: "transform",
-                  }
-                : undefined
-            }
-            className="flex gap-5"
+            style={{
+              transform: `translate3d(-${progress * maxShift}px, 0, 0)`,
+              willChange: "transform",
+            }}
+            className="flex gap-4 sm:gap-5"
           >
             {SERVICES.map((service, idx) => {
               const isActive = idx === activeIndex;

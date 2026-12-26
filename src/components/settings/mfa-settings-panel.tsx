@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  beginTotpEnrollment,
+  confirmTotpEnrollment,
   disableMfa,
   saveMfaSettings,
   type MfaSettings,
 } from "@/server/actions/mfa";
-import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/env";
 import { FormErrorBanner } from "@/components/forms/form-error-banner";
 
-type Channel = "totp" | "email" | "phone";
+type Channel = "totp" | "email";
 
 export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
   const router = useRouter();
@@ -20,9 +20,10 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
   const [saved, setSaved] = useState(false);
   const [enabled, setEnabled] = useState(initial.enabled);
   const [channel, setChannel] = useState<Channel>(
-    (initial.channel as Channel | null) ?? "totp",
+    initial.channel === "email" ? "email" : "totp",
   );
   const [qr, setQr] = useState<string | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
   const [factorId, setFactorId] = useState<string | null>(null);
   const [totpSecret, setTotpSecret] = useState<string | null>(null);
   const [verifyCode, setVerifyCode] = useState("");
@@ -30,46 +31,42 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
     initial.enabled && initial.channel === "totp",
   );
 
+  const loadTotpQr = useCallback(async () => {
+    setQrLoading(true);
+    setError(null);
+    try {
+      const res = await beginTotpEnrollment();
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      if (res.ready) {
+        setTotpReady(true);
+        setFactorId(res.factorId);
+        setQr(null);
+        setTotpSecret(null);
+        return;
+      }
+      setFactorId(res.factorId);
+      setQr(res.qrCode);
+      setTotpSecret(res.secret);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not start authenticator setup",
+      );
+    } finally {
+      setQrLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!enabled || channel !== "totp" || totpReady || !isSupabaseConfigured()) {
+    if (!enabled || channel !== "totp" || totpReady || qr || qrLoading) {
       return;
     }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const supabase = createClient();
-        const { data: factors } = await supabase.auth.mfa.listFactors();
-        const existing = factors?.totp?.find((f) => f.status === "verified");
-        if (existing) {
-          if (!cancelled) {
-            setTotpReady(true);
-            setFactorId(existing.id);
-          }
-          return;
-        }
-        const { data, error: enrollError } = await supabase.auth.mfa.enroll({
-          factorType: "totp",
-          friendlyName: "HydraTax",
-        });
-        if (enrollError) throw enrollError;
-        if (cancelled) return;
-        setFactorId(data.id);
-        setQr(data.totp.qr_code);
-        setTotpSecret(data.totp.secret);
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not start authenticator setup",
-          );
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, channel, totpReady]);
+    void loadTotpQr();
+  }, [enabled, channel, totpReady, qr, qrLoading, loadTotpQr]);
 
   return (
     <form
@@ -82,17 +79,11 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
         start(async () => {
           try {
             if (!enabled) {
-              if (isSupabaseConfigured() && factorId) {
-                try {
-                  const supabase = createClient();
-                  await supabase.auth.mfa.unenroll({ factorId });
-                } catch {
-                  /* ignore */
-                }
-              }
               await disableMfa();
               setTotpReady(false);
               setQr(null);
+              setTotpSecret(null);
+              setFactorId(null);
             } else if (channel === "totp") {
               if (!totpReady) {
                 if (!factorId || !verifyCode.trim()) {
@@ -100,25 +91,23 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
                     "Scan the QR code in Google Authenticator, then enter the 6-digit code.",
                   );
                 }
-                const supabase = createClient();
-                const challenge = await supabase.auth.mfa.challenge({
+                const res = await confirmTotpEnrollment({
                   factorId,
-                });
-                if (challenge.error) throw challenge.error;
-                const verify = await supabase.auth.mfa.verify({
-                  factorId,
-                  challengeId: challenge.data.id,
                   code: verifyCode.trim(),
                 });
-                if (verify.error) throw verify.error;
+                if (!res.ok) throw new Error(res.error);
                 setTotpReady(true);
+                setQr(null);
+                setTotpSecret(null);
+                setVerifyCode("");
+              } else {
+                await saveMfaSettings({
+                  enabled: true,
+                  channel: "totp",
+                  altEmail: "",
+                  phoneE164: "",
+                });
               }
-              await saveMfaSettings({
-                enabled: true,
-                channel: "totp",
-                altEmail: "",
-                phoneE164: "",
-              });
             } else {
               await saveMfaSettings({
                 enabled: true,
@@ -138,8 +127,7 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
       <div>
         <h2 className="display text-2xl text-ink">Two-factor authentication</h2>
         <p className="mt-1 text-sm text-ink-soft">
-          Prefer an authenticator app. Email codes are also available. SMS is
-          optional.
+          Prefer an authenticator app. Email codes are also available.
         </p>
       </div>
 
@@ -164,7 +152,7 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
             <legend className="text-sm font-semibold text-ink">
               How should we verify?
             </legend>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {(
                 [
                   {
@@ -177,14 +165,6 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
                     title: "Alternative email",
                     blurb: "Code emailed to an alternative address",
                   },
-                  {
-                    id: "phone" as const,
-                    title: "Mobile (SMS)",
-                    blurb: initial.smsAvailable
-                      ? "Text message to your mobile"
-                      : "Not configured (use app or email)",
-                    disabled: !initial.smsAvailable,
-                  },
                 ] as const
               ).map((opt) => (
                 <label
@@ -192,9 +172,7 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
                   className={`cursor-pointer rounded-lg border p-3 text-sm ${
                     channel === opt.id
                       ? "border-sea bg-sea/5"
-                      : "disabled" in opt && opt.disabled
-                        ? "cursor-not-allowed border-line opacity-60"
-                        : "border-line"
+                      : "border-line"
                   }`}
                 >
                   <input
@@ -202,7 +180,6 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
                     className="sr-only"
                     name="channel"
                     checked={channel === opt.id}
-                    disabled={"disabled" in opt ? opt.disabled : false}
                     onChange={() => {
                       setChannel(opt.id);
                       if (opt.id !== "totp") {
@@ -237,8 +214,16 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
                       alt="Authenticator QR code"
                       className="mx-auto h-44 w-44 rounded-lg bg-white p-2"
                     />
-                  ) : (
+                  ) : qrLoading ? (
                     <p className="text-sm text-ink-soft">Preparing QR code…</p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void loadTotpQr()}
+                      className="btn btn-secondary text-sm"
+                    >
+                      Generate QR code
+                    </button>
                   )}
                   {totpSecret ? (
                     <p className="break-all text-xs text-ink-soft">
@@ -275,26 +260,6 @@ export function MfaSettingsPanel({ initial }: { initial: MfaSettings }) {
                 defaultValue={initial.altEmail ?? ""}
                 placeholder="backup@example.com"
               />
-            </div>
-          ) : null}
-
-          {channel === "phone" ? (
-            <div>
-              <label className="label" htmlFor="phoneE164">
-                Mobile number
-              </label>
-              <input
-                id="phoneE164"
-                name="phoneE164"
-                type="tel"
-                required={enabled && channel === "phone"}
-                className="input"
-                defaultValue={initial.phoneE164 ?? ""}
-                placeholder="+447700900123"
-              />
-              <p className="mt-1 text-xs text-ink-soft">
-                International format with country code. SMS is charged by Twilio.
-              </p>
             </div>
           ) : null}
         </>

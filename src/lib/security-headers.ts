@@ -49,6 +49,7 @@ export function buildContentSecurityPolicy(env: Env = process.env): string {
       "https://unpkg.com",
       "https://www.googletagmanager.com",
       "https://www.google-analytics.com",
+      "https://www.clarity.ms",
       isDev && "'unsafe-eval'",
     ]),
     // Google Fonts: printable invoice HTML links the stylesheet.
@@ -61,6 +62,8 @@ export function buildContentSecurityPolicy(env: Env = process.env): string {
       r2Public,
       "https://www.google-analytics.com",
       "https://www.googletagmanager.com",
+      "https://www.clarity.ms",
+      "https://*.clarity.ms",
     ]),
     "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
     "connect-src": uniq([
@@ -72,6 +75,8 @@ export function buildContentSecurityPolicy(env: Env = process.env): string {
       "https://*.google-analytics.com",
       "https://*.analytics.google.com",
       "https://www.googletagmanager.com",
+      "https://www.clarity.ms",
+      "https://*.clarity.ms",
       isDev && "ws://localhost:*",
     ]),
     "worker-src": ["'self'", "blob:"],

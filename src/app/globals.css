@@ -2042,4 +2042,118 @@ html[data-nav-pending] {
   color: var(--ink);
 }
 
+/* Hero swipe-right CTA glossy theme wave */
+@keyframes hydra-swipe-wave {
+  0% {
+    transform: translateX(-115%) skewX(-18deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 1;
+  }
+  82% {
+    transform: translateX(215%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(215%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes hydra-thumb-nudge {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  30% {
+    transform: translateX(4px);
+  }
+  50% {
+    transform: translateX(0);
+  }
+}
+
+/* Product preview cursor click ripple + subtle vibration pulse (especially clear on mobile) */
+@keyframes hydra-click-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.45);
+    opacity: 0;
+  }
+}
+
+@keyframes hydra-click-vibrate {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  20% {
+    transform: translate(-1.8px, 0.8px) scale(0.95);
+  }
+  45% {
+    transform: translate(1.8px, -0.8px) scale(0.96);
+  }
+  70% {
+    transform: translate(-1px, 0.5px) scale(0.98);
+  }
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+.hydra-swipe-wave-bar {
+  animation: hydra-swipe-wave 2.6s cubic-bezier(0.35, 0.08, 0.25, 1) infinite;
+}
+
+.hydra-thumb-nudge-icon {
+  animation: hydra-thumb-nudge 2.6s ease-in-out infinite;
+}
+
+.hydra-click-ripple-ring {
+  animation: hydra-click-ripple 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hydra-click-vibrate-pulse {
+  animation: hydra-click-vibrate 260ms ease-in-out;
+}
+
+/* Prevent iOS Safari / WKWebView auto-zoom on form controls on mobile */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Native iOS / Android Capacitor app mode polish */
+html.hydra-native-app,
+html.hydra-native-app body {
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.hydra-native-app .hydra-web-only-fab,
+html.hydra-native-app .hydra-native-hide-intro {
+  display: none !important;
+}
+
+/* Compact, pleasant iOS-proportioned buttons in native app mode */
+html.hydra-native-app .btn {
+  padding: 0.45rem 0.9rem;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  border-radius: 0.75rem;
+  min-height: 36px;
+}
+
+
+
+
 

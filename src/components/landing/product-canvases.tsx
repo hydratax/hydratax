@@ -977,11 +977,8 @@ export function ProductCanvases() {
                 ) : null}
               </div>
 
-              {/* Computer cursor that lands dead-center on the real action button and presses it */}
-              {!paused &&
-              isMdUp &&
-              cursorLeft !== null &&
-              cursorTop !== null ? (
+              {/* Computer cursor that lands dead-center on the real action button and presses it (visible on mobile & desktop) */}
+              {!paused && cursorLeft !== null && cursorTop !== null ? (
                 <div
                   aria-hidden="true"
                   style={{
@@ -998,36 +995,59 @@ export function ProductCanvases() {
                   }}
                 >
                   {pressing ? (
-                    <span
-                      style={{
-                        position: "absolute",
-                        left: "-7px",
-                        top: "-7px",
-                        width: "24px",
-                        height: "24px",
-                        borderRadius: "9999px",
-                        border: "2px solid #0f766e",
-                        opacity: 0.55,
-                      }}
-                    />
+                    <>
+                      {/* Outer expanding theme-coloured vibration ripple */}
+                      <span
+                        className="hydra-click-ripple-ring"
+                        style={{
+                          position: "absolute",
+                          left: "4px",
+                          top: "3px",
+                          width: "34px",
+                          height: "34px",
+                          borderRadius: "9999px",
+                          border: "2.5px solid #0f766e",
+                          backgroundColor: "rgba(20, 184, 166, 0.22)",
+                          boxShadow: "0 0 18px rgba(15, 118, 110, 0.55)",
+                        }}
+                      />
+                      {/* Secondary delayed sonar ring */}
+                      <span
+                        className="hydra-click-ripple-ring"
+                        style={{
+                          position: "absolute",
+                          left: "4px",
+                          top: "3px",
+                          width: "22px",
+                          height: "22px",
+                          borderRadius: "9999px",
+                          border: "2px solid #14b8a6",
+                          animationDelay: "110ms",
+                        }}
+                      />
+                    </>
                   ) : null}
-                  <svg
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    style={{
-                      filter: "drop-shadow(0 2px 4px rgba(15, 23, 42, 0.35))",
-                    }}
-                  >
-                    <path
-                      d="M4.5 2.5L4.5 18.8L8.9 14.8L11.7 20.6L14.2 19.4L11.4 13.7L17.2 13.7L4.5 2.5Z"
-                      fill="#0f172a"
-                      stroke="#ffffff"
-                      strokeWidth="1.6"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  <div className={pressing ? "hydra-click-vibrate-pulse" : undefined}>
+                    <svg
+                      width="24"
+                      height="24"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      style={{
+                        filter: pressing
+                          ? "drop-shadow(0 0 8px rgba(15, 118, 110, 0.75))"
+                          : "drop-shadow(0 2px 4px rgba(15, 23, 42, 0.35))",
+                      }}
+                    >
+                      <path
+                        d="M4.5 2.5L4.5 18.8L8.9 14.8L11.7 20.6L14.2 19.4L11.4 13.7L17.2 13.7L4.5 2.5Z"
+                        fill={pressing ? "#0f766e" : "#0f172a"}
+                        stroke="#ffffff"
+                        strokeWidth="1.6"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
                 </div>
               ) : null}
             </div>

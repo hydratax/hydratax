@@ -1322,11 +1322,11 @@ export function DashboardVisualOverview({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-start gap-3 sm:justify-end">
         <div
           role="tablist"
           aria-label="Practice overview display mode"
-          className="inline-flex rounded-full border border-line bg-white p-1 shadow-sm"
+          className="grid w-full grid-cols-2 rounded-full border border-line bg-white p-1 shadow-sm sm:inline-flex sm:w-auto"
         >
           <button
             type="button"
